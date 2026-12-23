@@ -158,6 +158,24 @@ export const useMeetingStore = defineStore('meeting', {
         this.runtime.isRunning = false
       }
     },
+    finishAndAdvance(): string | null {
+      const currentItemId = this.runtime.activeItemId
+      if (!currentItemId) {
+        throw new Error('There is no active meeting item to finish.')
+      }
+
+      const week = this.selectedWeek
+      const currentIndex = week?.items.findIndex((item) => item.id === currentItemId) ?? -1
+      if (!week || currentIndex < 0) {
+        throw new Error(`Active meeting item "${currentItemId}" was not found in the selected week.`)
+      }
+
+      this.finishItem(currentItemId)
+      const nextItemId = week.items[currentIndex + 1]?.id ?? null
+      this.runtime.activeItemId = nextItemId
+      this.runtime.isRunning = false
+      return nextItemId
+    },
     updateConfiguration(configuration: MeetingConfiguration) {
       this.configuration = validateMeetingConfiguration(configuration)
       persistConfiguration(this.configuration)

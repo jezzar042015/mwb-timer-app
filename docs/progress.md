@@ -214,6 +214,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 5.3: Move to the next item
 
+**Status: Completed**
+
 - Finish or record the active item.
 - Select the next item in the ordered program.
 - Do not reset official durations or change later scheduled times.

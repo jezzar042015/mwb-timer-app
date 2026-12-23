@@ -416,4 +416,56 @@ describe('meeting domain', () => {
     expect(store.runtime.activeItemId).toBeNull()
     expect(store.runtime.isRunning).toBe(false)
   })
+
+  it('finishes and advances in order without changing program durations or schedule', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: '2027-01-04',
+        date: '2027-01-04',
+        title: 'Advance Test Week',
+        gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+      songs: [148, 30, 8],
+    }))
+
+    const week = store.selectedWeek
+    const scheduleBefore = store.scheduledTimeline?.map((entry) => ({
+      id: entry.item.id,
+      start: entry.scheduledStartMs,
+      end: entry.scheduledEndMs,
+    }))
+    const durationsBefore = week?.items.map((item) => item.allottedMinutes)
+    if (!week || !store.scheduledTimeline) {
+      throw new Error('Expected selected week to have a scheduled timeline.')
+    }
+
+    let activeItemId: string | null = week.items[0].id
+    let index = 0
+    while (activeItemId) {
+      const scheduledItem = store.scheduledTimeline[index]
+      store.startItem(
+        activeItemId,
+        scheduledItem.scheduledEndMs,
+        scheduledItem.scheduledStartMs,
+      )
+      activeItemId = store.finishAndAdvance()
+      index++
+    }
+
+    expect(index).toBe(week.items.length)
+    expect(store.runtime.completedItemIds).toHaveLength(week.items.length)
+    expect(store.runtime.activeItemId).toBeNull()
+    expect(store.selectedWeek?.items.map((item) => item.allottedMinutes))
+      .toEqual(durationsBefore)
+    expect(store.scheduledTimeline?.map((entry) => ({
+      id: entry.item.id,
+      start: entry.scheduledStartMs,
+      end: entry.scheduledEndMs,
+    }))).toEqual(scheduleBefore)
+    expect(() => store.finishAndAdvance()).toThrow('no active meeting item')
+  })
 })
