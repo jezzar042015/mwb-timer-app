@@ -200,6 +200,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 5.2: Preserve countdown state
 
+**Status: Completed**
+
 - Calculate remaining time from the target end minus the actual clock.
 - Use a clock-driven interval or timer in the UI only for display refresh.
 - Do not replace or recalculate the target end timestamp while navigating.

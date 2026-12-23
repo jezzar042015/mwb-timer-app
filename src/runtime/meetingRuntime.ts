@@ -29,6 +29,16 @@ export function calculateActualTargetEnd(
   return Math.min(scheduledEndMs, allottedEndMs)
 }
 
+export function calculateRemainingSeconds(
+  targetEndMs: number,
+  nowMs: number,
+): number {
+  if (!Number.isFinite(targetEndMs) || !Number.isFinite(nowMs)) {
+    throw new RangeError('Target end and current timestamps must be finite.')
+  }
+  return Math.ceil((targetEndMs - nowMs) / 1000)
+}
+
 export type MeetingItemStatus = 'upcoming' | 'ongoing' | 'completed' | 'overtime'
 
 export function calculateMeetingItemStatus(

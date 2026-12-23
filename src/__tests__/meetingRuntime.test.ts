@@ -3,6 +3,7 @@ import {
   calculateActualTargetEnd,
   calculateMeetingTotals,
   calculateMeetingItemStatus,
+  calculateRemainingSeconds,
   calculateScheduledTimeline,
   meetingStartTimestamp,
   minutesToSeconds,
@@ -265,5 +266,14 @@ describe('scheduled meeting timeline', () => {
       .toThrow('timestamps must be finite')
     expect(() => calculateMeetingItemStatus('item', 100, runtime, 50))
       .toThrow('missing its target end timestamp')
+  })
+
+  it('calculates remaining seconds from absolute timestamps', () => {
+    expect(calculateRemainingSeconds(10_000, 0)).toBe(10)
+    expect(calculateRemainingSeconds(10_000, 5_500)).toBe(5)
+    expect(calculateRemainingSeconds(10_000, 10_000)).toBe(0)
+    expect(calculateRemainingSeconds(10_000, 11_000)).toBe(-1)
+    expect(() => calculateRemainingSeconds(Number.NaN, 0))
+      .toThrow('timestamps must be finite')
   })
 })
