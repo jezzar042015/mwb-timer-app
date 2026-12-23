@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  calculateMeetingTotals,
   calculateScheduledTimeline,
   meetingStartTimestamp,
   minutesToSeconds,
+  OFFICIAL_MEETING_LIMIT_MINUTES,
 } from '../runtime/meetingRuntime'
 
 describe('scheduled meeting timeline', () => {
@@ -113,5 +115,75 @@ describe('scheduled meeting timeline', () => {
       startTime: '19:00',
       timezone: 'UTC',
     }, '2027-01-04')).toThrow('positive allotted duration')
+  })
+
+  it('calculates exact planned and maximum end times at the 105-minute limit', () => {
+    const totals = calculateMeetingTotals([
+      {
+        id: 'song',
+        type: 'song',
+        title: 'Opening Song',
+        section: 'Meeting Songs',
+        allottedMinutes: 5,
+        order: 0,
+      },
+      {
+        id: 'assignment',
+        type: 'assignment',
+        title: 'Program',
+        section: 'Treasures From God\'s Word',
+        allottedMinutes: 100,
+        order: 1,
+      },
+    ], {
+      startTime: '19:00',
+      timezone: 'UTC',
+    }, '2027-01-04')
+
+    expect(OFFICIAL_MEETING_LIMIT_MINUTES).toBe(105)
+    expect(totals).toEqual({
+      totalPlannedMinutes: 105,
+      expectedEndMs: Date.parse('2027-01-04T20:45:00.000Z'),
+      maximumEndMs: Date.parse('2027-01-04T20:45:00.000Z'),
+      remainingMinutes: 0,
+      discrepancyMinutes: 0,
+      exceedsLimit: false,
+    })
+  })
+
+  it('reports time remaining below the limit and discrepancy above without shortening', () => {
+    const configuration = { startTime: '19:00', timezone: 'UTC' }
+    const belowLimit = calculateMeetingTotals([
+      {
+        id: 'program',
+        type: 'assignment',
+        title: 'Program',
+        section: 'Treasures From God\'s Word',
+        allottedMinutes: 90,
+        order: 0,
+      },
+    ], configuration, '2027-01-04')
+    const aboveLimit = calculateMeetingTotals([
+      {
+        id: 'program',
+        type: 'assignment',
+        title: 'Program',
+        section: 'Treasures From God\'s Word',
+        allottedMinutes: 110,
+        order: 0,
+      },
+    ], configuration, '2027-01-04')
+
+    expect(belowLimit.remainingMinutes).toBe(15)
+    expect(belowLimit.discrepancyMinutes).toBe(-15)
+    expect(belowLimit.exceedsLimit).toBe(false)
+    expect(new Date(belowLimit.expectedEndMs).toISOString())
+      .toBe('2027-01-04T20:30:00.000Z')
+
+    expect(aboveLimit.remainingMinutes).toBe(-5)
+    expect(aboveLimit.discrepancyMinutes).toBe(5)
+    expect(aboveLimit.exceedsLimit).toBe(true)
+    expect(new Date(aboveLimit.expectedEndMs).toISOString())
+      .toBe('2027-01-04T20:50:00.000Z')
   })
 })

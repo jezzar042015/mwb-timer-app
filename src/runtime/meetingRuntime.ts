@@ -18,6 +18,30 @@ export interface ScheduledMeetingItem {
   scheduledEndMs: number
 }
 
+export const OFFICIAL_MEETING_LIMIT_MINUTES = 105
+
+export interface MeetingDurationSummary {
+  totalPlannedMinutes: number
+  expectedEndMs: number
+  maximumEndMs: number
+  remainingMinutes: number
+  discrepancyMinutes: number
+  exceedsLimit: boolean
+}
+
+function itemDurationMinutes(item: TimedMeetingItem): number {
+  if (
+    typeof item.allottedMinutes !== 'number'
+    || !Number.isFinite(item.allottedMinutes)
+    || item.allottedMinutes <= 0
+  ) {
+    throw new RangeError(
+      `Meeting item "${item.id}" requires a positive allotted duration.`,
+    )
+  }
+  return item.allottedMinutes
+}
+
 function localTimestampParts(
   date: Date,
   timezone: string,
@@ -116,19 +140,10 @@ export function calculateScheduledTimeline(
   )
 
   return items.map((item) => {
-    if (
-      typeof item.allottedMinutes !== 'number'
-      || !Number.isFinite(item.allottedMinutes)
-      || item.allottedMinutes <= 0
-    ) {
-      throw new RangeError(
-        `Meeting item "${item.id}" requires a positive allotted duration.`,
-      )
-    }
-
+    const durationMinutes = itemDurationMinutes(item)
     const scheduledStartMs = timelineTimestamp
     const scheduledEndMs =
-      scheduledStartMs + minutesToSeconds(item.allottedMinutes) * 1000
+      scheduledStartMs + minutesToSeconds(durationMinutes) * 1000
     timelineTimestamp = scheduledEndMs
     return {
       item,
@@ -136,4 +151,32 @@ export function calculateScheduledTimeline(
       scheduledEndMs,
     }
   })
+}
+
+export function calculateMeetingTotals(
+  items: TimedMeetingCollection,
+  configuration: Pick<MeetingConfiguration, 'startTime' | 'timezone'>,
+  meetingDate: string,
+): MeetingDurationSummary {
+  const meetingStartMs = meetingStartTimestamp(
+    meetingDate,
+    configuration.startTime,
+    configuration.timezone,
+  )
+  const totalPlannedMinutes = items.reduce(
+    (total, item) => total + itemDurationMinutes(item),
+    0,
+  )
+  const discrepancyMinutes =
+    totalPlannedMinutes - OFFICIAL_MEETING_LIMIT_MINUTES
+
+  return {
+    totalPlannedMinutes,
+    expectedEndMs: meetingStartMs + minutesToSeconds(totalPlannedMinutes) * 1000,
+    maximumEndMs:
+      meetingStartMs + minutesToSeconds(OFFICIAL_MEETING_LIMIT_MINUTES) * 1000,
+    remainingMinutes: OFFICIAL_MEETING_LIMIT_MINUTES - totalPlannedMinutes,
+    discrepancyMinutes,
+    exceedsLimit: discrepancyMinutes > 0,
+  }
 }
