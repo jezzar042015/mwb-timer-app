@@ -9,7 +9,7 @@ describe('weekly meeting overview', () => {
     vi.useRealTimers()
   })
 
-  it('renders sections, ordered songs and prayers, schedule, totals, and item statuses', () => {
+  it('renders sections, ordered songs and prayers, schedule, totals, and item statuses', async () => {
     vi.useFakeTimers()
     setActivePinia(createPinia())
     const store = useMeetingStore()
@@ -79,6 +79,8 @@ describe('weekly meeting overview', () => {
         'Closing Prayer',
       ])
     expect(wrapper.findAll('.overview-item')[0].text()).toContain('19:00 – 19:04')
+    expect(wrapper.findAll('.overview-item')[1].classes()).toContain('is-running')
+    expect(wrapper.findAll('.overview-item')[1].attributes('data-running')).toBe('true')
 
     const statuses = wrapper.findAll('[data-status]').map((element) =>
       element.attributes('data-status'),
@@ -92,6 +94,9 @@ describe('weekly meeting overview', () => {
     expect(wrapper.text()).toContain('19:47')
     expect(wrapper.text()).toContain('20:45')
     expect(wrapper.text()).toContain('58 min remaining before the 105-minute limit.')
+
+    await wrapper.get('button[aria-label="Open runtime view for Psalm 83:18"]').trigger('click')
+    expect(wrapper.emitted('selectItem')).toEqual([[week.items[3].id]])
     wrapper.unmount()
   })
 

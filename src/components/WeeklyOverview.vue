@@ -18,6 +18,9 @@ const props = defineProps<{
   timeline: ScheduledMeetingItem[] | null
   totals: MeetingDurationSummary | null
 }>()
+const emit = defineEmits<{
+  selectItem: [itemId: string]
+}>()
 
 type OverviewEntry =
   | { kind: 'heading'; key: string; heading: MeetingSectionHeading }
@@ -157,29 +160,49 @@ const limitMessage = computed(() => {
       <li
         v-for="entry in entries"
         :key="entry.key"
-        :class="entry.kind === 'heading' ? 'overview-section-heading' : 'overview-item'"
+        :class="[
+          entry.kind === 'heading' ? 'overview-section-heading' : 'overview-item',
+          {
+            'is-running':
+              entry.kind === 'item'
+              && meetingStore.runtime.isRunning
+              && meetingStore.runtime.activeItemId === entry.item.id,
+          },
+        ]"
+        :data-running="
+          entry.kind === 'item'
+          && meetingStore.runtime.isRunning
+          && meetingStore.runtime.activeItemId === entry.item.id
+        "
       >
         <h3 v-if="entry.kind === 'heading'">{{ entry.heading.title }}</h3>
         <template v-else>
-          <div class="item-main">
-            <strong>{{ entry.item.title }}</strong>
-            <span class="item-duration">{{ formatDuration(entry.item.allottedMinutes) }}</span>
-          </div>
-          <span v-if="entry.scheduledStartMs !== undefined && entry.scheduledEndMs !== undefined" class="item-schedule">
-            {{ formatTime(entry.scheduledStartMs) }} – {{ formatTime(entry.scheduledEndMs) }}
-          </span>
-          <span v-else class="item-schedule">Scheduled time unavailable</span>
-          <span
-            v-if="itemStatus(entry)"
-            class="item-status"
-            :data-status="itemStatus(entry)"
+          <button
+            type="button"
+            class="item-select"
+            :aria-label="`Open runtime view for ${entry.item.title}`"
+            @click="emit('selectItem', entry.item.id)"
           >
-            {{ itemStatus(entry) }}
-          </span>
-          <span v-else class="item-status">Status unavailable</span>
-          <span v-if="entry.item.songNumber" class="song-number">
-            Song {{ entry.item.songNumber }}
-          </span>
+            <div class="item-main">
+              <strong>{{ entry.item.title }}</strong>
+              <span class="item-duration">{{ formatDuration(entry.item.allottedMinutes) }}</span>
+            </div>
+            <span v-if="entry.scheduledStartMs !== undefined && entry.scheduledEndMs !== undefined" class="item-schedule">
+              {{ formatTime(entry.scheduledStartMs) }} – {{ formatTime(entry.scheduledEndMs) }}
+            </span>
+            <span v-else class="item-schedule">Scheduled time unavailable</span>
+            <span
+              v-if="itemStatus(entry)"
+              class="item-status"
+              :data-status="itemStatus(entry)"
+            >
+              {{ itemStatus(entry) }}
+            </span>
+            <span v-else class="item-status">Status unavailable</span>
+            <span v-if="entry.item.songNumber" class="song-number">
+              Song {{ entry.item.songNumber }}
+            </span>
+          </button>
         </template>
       </li>
     </ol>
@@ -257,6 +280,33 @@ const limitMessage = computed(() => {
   border-bottom: 1px solid #edf0f4;
 }
 
+.overview-item.is-running {
+  border-left: 4px solid #2563eb;
+  background: #eff6ff;
+}
+
+.item-select {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 1rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-select:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
 .item-main {
   display: flex;
   flex-wrap: wrap;
@@ -289,6 +339,11 @@ const limitMessage = computed(() => {
 
 @media (min-width: 40rem) {
   .overview-item {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+  }
+
+  .item-select {
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
   }

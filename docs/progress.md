@@ -246,6 +246,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 6.2: Build overview interactions
 
+**Status: Completed**
+
 - Select any item to open its runtime view.
 - Highlight the currently running item.
 - Show next-item information if available.

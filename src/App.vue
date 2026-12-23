@@ -2,10 +2,12 @@
 import { computed, ref } from 'vue'
 import { useMeetingStore } from './stores/meetingStore'
 import { ScheduleImportError } from './domain/scheduleImport'
+import MeetingRuntimeView from './components/MeetingRuntimeView.vue'
 import WeeklyOverview from './components/WeeklyOverview.vue'
 
 const meetingStore = useMeetingStore()
 const importError = ref('')
+const runtimeItemId = ref<string | null>(null)
 const allWeeks = computed(() =>
   meetingStore.importedSchedules.flatMap((schedule) =>
     schedule.weeks.map((week) => ({ schedule, week })),
@@ -13,6 +15,9 @@ const allWeeks = computed(() =>
 )
 const selectedWeek = computed(() =>
   allWeeks.value.find(({ week }) => week.id === meetingStore.selectedWeekId)?.week,
+)
+const runtimeItem = computed(() =>
+  selectedWeek.value?.items.find((item) => item.id === runtimeItemId.value),
 )
 
 async function importFile(event: Event) {
@@ -25,6 +30,7 @@ async function importFile(event: Event) {
 
   try {
     await meetingStore.importScheduleJson(await file.text())
+    runtimeItemId.value = null
   } catch (error) {
     importError.value =
       error instanceof ScheduleImportError
@@ -37,6 +43,7 @@ async function importFile(event: Event) {
 
 function selectWeek(event: Event) {
   meetingStore.selectWeek((event.target as HTMLSelectElement).value)
+  runtimeItemId.value = null
 }
 </script>
 
@@ -65,11 +72,19 @@ function selectWeek(event: Event) {
       </select>
     </section>
 
+    <MeetingRuntimeView
+      v-if="selectedWeek && runtimeItem"
+      :week="selectedWeek"
+      :item-id="runtimeItem.id"
+      :timeline="meetingStore.scheduledTimeline"
+      @back="runtimeItemId = null"
+    />
     <WeeklyOverview
-      v-if="selectedWeek"
+      v-else-if="selectedWeek"
       :week="selectedWeek"
       :timeline="meetingStore.scheduledTimeline"
       :totals="meetingStore.meetingTotals"
+      @select-item="runtimeItemId = $event"
     />
   </main>
 </template>

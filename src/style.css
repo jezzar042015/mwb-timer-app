@@ -30,6 +30,12 @@ body {
   margin-top: 0.5rem;
 }
 
+.meeting-app select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .meeting-app ol {
   padding: 0;
   list-style: none;
