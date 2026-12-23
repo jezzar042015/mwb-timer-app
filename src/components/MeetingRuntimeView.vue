@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { WeeklyMeetingProgram } from '../domain/meeting'
-import type { ScheduledMeetingItem } from '../runtime/meetingRuntime'
+import {
+  calculateMeetingItemStatus,
+  type MeetingItemStatus,
+  type ScheduledMeetingItem,
+} from '../runtime/meetingRuntime'
+import { useMeetingCountdown } from '../composables/useMeetingCountdown'
 import { useMeetingStore } from '../stores/meetingStore'
 
 const props = defineProps<{
@@ -22,6 +27,27 @@ const item = computed(() => props.week.items[itemIndex.value] ?? null)
 const scheduledItem = computed(() =>
   props.timeline?.find((entry) => entry.item.id === props.itemId) ?? null,
 )
+const scheduledEndMs = computed(() =>
+  scheduledItem.value?.scheduledEndMs
+  ?? meetingStore.runtime.scheduledEndTimes[props.itemId],
+)
+const actualStartMs = computed(() =>
+  meetingStore.runtime.actualStartTimes[props.itemId],
+)
+const targetEndMs = computed(() =>
+  meetingStore.runtime.targetEndTimes[props.itemId],
+)
+const { nowMs, remainingSeconds } = useMeetingCountdown(() => targetEndMs.value)
+const itemStatus = computed<MeetingItemStatus | null>(() =>
+  scheduledEndMs.value === undefined
+    ? null
+    : calculateMeetingItemStatus(
+      props.itemId,
+      scheduledEndMs.value,
+      meetingStore.runtime,
+      nowMs.value,
+    ),
+)
 const nextItem = computed(() =>
   itemIndex.value >= 0 ? props.week.items[itemIndex.value + 1] ?? null : null,
 )
@@ -33,6 +59,16 @@ function formatTime(timestamp: number): string {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(timestamp))
+}
+
+function formatCountdown(seconds: number | null): string {
+  if (seconds === null) {
+    return '--:--'
+  }
+  const absoluteSeconds = Math.abs(seconds)
+  const minutes = Math.floor(absoluteSeconds / 60)
+  const remaining = absoluteSeconds % 60
+  return `${seconds < 0 ? '-' : ''}${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`
 }
 </script>
 
@@ -48,11 +84,54 @@ function formatTime(timestamp: number): string {
         Assignment {{ item.assignmentNumber }}
       </p>
       <p class="runtime-duration">{{ item.allottedMinutes }} min allotted</p>
-      <p v-if="scheduledItem" class="runtime-schedule">
-        Scheduled: {{ formatTime(scheduledItem.scheduledStartMs) }}
-        – {{ formatTime(scheduledItem.scheduledEndMs) }}
-      </p>
-      <p v-else class="runtime-schedule">Scheduled time unavailable</p>
+
+      <dl class="timing-details">
+        <div>
+          <dt>Scheduled start</dt>
+          <dd data-testid="scheduled-start">
+            {{ scheduledItem ? formatTime(scheduledItem.scheduledStartMs) : 'Unavailable' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Scheduled end</dt>
+          <dd data-testid="scheduled-end">
+            {{ scheduledItem ? formatTime(scheduledItem.scheduledEndMs) : 'Unavailable' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Actual start</dt>
+          <dd data-testid="actual-start">
+            {{ actualStartMs === undefined ? 'Not started' : formatTime(actualStartMs) }}
+          </dd>
+        </div>
+        <div>
+          <dt>Target end</dt>
+          <dd data-testid="target-end">
+            {{ targetEndMs === undefined ? 'Not started' : formatTime(targetEndMs) }}
+          </dd>
+        </div>
+      </dl>
+
+      <section
+        class="countdown-panel"
+        :class="{ 'is-overtime': itemStatus === 'overtime' }"
+        aria-label="Item countdown"
+      >
+        <span>Remaining time</span>
+        <output aria-label="Time remaining" data-testid="remaining-time">
+          {{ formatCountdown(remainingSeconds) }}
+        </output>
+        <strong
+          v-if="itemStatus === 'overtime'"
+          class="overtime-label"
+          role="alert"
+        >
+          Overtime
+        </strong>
+        <span v-else class="item-status" :data-status="itemStatus ?? 'unavailable'">
+          {{ itemStatus ?? 'Status unavailable' }}
+        </span>
+      </section>
 
       <section v-if="nextItem" class="next-item" aria-label="Next meeting item">
         <h3>Next item</h3>
@@ -95,8 +174,57 @@ function formatTime(timestamp: number): string {
 }
 
 .runtime-duration,
-.runtime-schedule {
+.timing-details dt,
+.countdown-panel > span,
+.item-status {
   color: #5d6675;
+}
+
+.timing-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem 1rem;
+  width: 100%;
+  margin: 0;
+}
+
+.timing-details dt {
+  font-size: 0.85rem;
+}
+
+.timing-details dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}
+
+.countdown-panel {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: clamp(1rem, 5vw, 2rem);
+  box-sizing: border-box;
+  border: 1px solid #dce1e8;
+  border-radius: 0.75rem;
+  background: #f7f8fa;
+}
+
+.countdown-panel output {
+  font-size: clamp(3rem, 15vw, 6rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.countdown-panel.is-overtime {
+  border-color: #b42318;
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.countdown-panel.is-overtime > span,
+.overtime-label {
+  color: #b42318;
 }
 
 .next-item {

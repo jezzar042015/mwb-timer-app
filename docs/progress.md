@@ -264,6 +264,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 7.1: Build the runtime display
 
+**Status: Completed**
+
 - Display item title and optional assignment number.
 - Display scheduled start/end, actual start, target end, and remaining time.
 - Display a clear overtime state.
