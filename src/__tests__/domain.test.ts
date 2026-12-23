@@ -175,7 +175,7 @@ describe('meeting domain', () => {
     store.importScheduleJson(JSON.stringify({
       month: 'January',
       year: 2027,
-      songs: [148, 30, 8],
+      songs: [999, 998, 997],
       weeks: [
         {
           id: '2027-01-04',
@@ -234,28 +234,117 @@ describe('meeting domain', () => {
           living: [],
         },
       ],
-      songs: [148, 30, 8],
+      songs: [999, 998, 997],
     }))
 
     expect(store.scheduledTimeline?.[0].scheduledStartMs)
       .toBe(Date.parse('2027-01-04T19:00:00.000Z'))
-    expect(store.meetingTotals?.totalPlannedMinutes).toBe(28)
+    expect(store.meetingTotals?.totalPlannedMinutes).toBe(29)
     expect(store.meetingTotals?.expectedEndMs)
-      .toBe(Date.parse('2027-01-04T19:28:00.000Z'))
+      .toBe(Date.parse('2027-01-04T19:29:00.000Z'))
 
     store.selectWeek('2027-01-11')
     expect(store.scheduledTimeline?.[0].scheduledStartMs)
       .toBe(Date.parse('2027-01-11T19:00:00.000Z'))
-    expect(store.meetingTotals?.totalPlannedMinutes).toBe(25)
+    expect(store.meetingTotals?.totalPlannedMinutes).toBe(26)
 
     store.updateConfiguration({
       ...store.configuration,
       startTime: '20:00',
     })
     expect(store.meetingTotals?.expectedEndMs)
-      .toBe(Date.parse('2027-01-11T20:25:00.000Z'))
+      .toBe(Date.parse('2027-01-11T20:26:00.000Z'))
     expect(store.selectedWeek?.items.find((item) => item.title === 'Spiritual Gems')
       ?.allottedMinutes).toBe(7)
+  })
+
+  it('reduces the final assignment to fit the 105-minute limit without changing its source duration', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.updateConfiguration({
+      startTime: '19:00',
+      timezone: 'UTC',
+      songDurationMinutes: 4,
+      prayerDurationMinutes: 2,
+    })
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: '2027-01-04',
+        date: '2027-01-04',
+        title: 'Limit Adjustment Week',
+        gems: [
+          { id: 'comments', title: 'Opening Comments', time: 1 },
+          { id: 'first', title: '1. First Assignment', time: 48 },
+          { id: 'reading', title: '2. Bible Reading', time: 4 },
+        ],
+        ministry: [{ id: 'ministry', title: '3. Initial Call', time: 5 }],
+        living: [
+          { id: 'study', title: '4. Congregation Bible Study', time: 30 },
+          { id: 'closing-comments', title: 'Concluding Comments', time: 1 },
+        ],
+      }],
+    }))
+
+    const publishedStudy = store.importedSchedules[0].weeks[0].items
+      .find((item) => item.title === '4. Congregation Bible Study')
+    const adjustedStudy = store.selectedWeek?.items
+      .find((item) => item.title === '4. Congregation Bible Study')
+
+    expect(publishedStudy?.allottedMinutes).toBe(30)
+    expect(adjustedStudy?.allottedMinutes).toBe(26.5)
+    expect(adjustedStudy?.scheduleAdjustment?.originalMinutes).toBe(30)
+    expect(store.meetingTotals?.totalPlannedMinutes).toBe(105)
+    expect(store.meetingTotals?.exceedsLimit).toBe(false)
+  })
+
+  it('spreads any remaining overage across earlier assignments', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.updateConfiguration({
+      startTime: '19:00',
+      timezone: 'UTC',
+      songDurationMinutes: 4,
+      prayerDurationMinutes: 2,
+    })
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: '2027-01-04',
+        date: '2027-01-04',
+        title: 'Large Overage Week',
+        gems: [
+          { id: 'comments', title: 'Opening Comments', time: 1 },
+          { id: 'first', title: '1. First Assignment', time: 80 },
+          { id: 'reading', title: '2. Bible Reading', time: 4 },
+        ],
+        ministry: [{ id: 'ministry', title: '3. Initial Call', time: 5 }],
+        living: [
+          { id: 'study', title: '4. Congregation Bible Study', time: 30 },
+          { id: 'closing-comments', title: 'Concluding Comments', time: 1 },
+        ],
+      }],
+    }))
+
+    const adjustedItems = store.selectedWeek?.items
+    const firstAssignment = adjustedItems?.find((item) => item.sourceId === 'first')
+    const bibleReading = adjustedItems?.find((item) => item.sourceId === 'reading')
+    const ministryAssignment = adjustedItems?.find((item) => item.sourceId === 'ministry')
+    const study = adjustedItems?.find((item) => item.sourceId === 'study')
+
+    expect(study?.allottedMinutes).toBe(1)
+    expect(
+      (firstAssignment?.scheduleAdjustment?.originalMinutes ?? 0)
+      - (firstAssignment?.allottedMinutes ?? 0),
+    ).toBeCloseTo(6.5 / 3)
+    expect(
+      (bibleReading?.scheduleAdjustment?.originalMinutes ?? 0)
+      - (bibleReading?.allottedMinutes ?? 0),
+    ).toBeCloseTo(6.5 / 3)
+    expect(
+      (ministryAssignment?.scheduleAdjustment?.originalMinutes ?? 0)
+      - (ministryAssignment?.allottedMinutes ?? 0),
+    ).toBeCloseTo(6.5 / 3)
+    expect(store.meetingTotals?.totalPlannedMinutes).toBeCloseTo(105)
+    expect(store.meetingTotals?.exceedsLimit).toBe(false)
   })
 
   it('uses today within the selected week so an early start is not already overtime', () => {
@@ -283,13 +372,15 @@ describe('meeting domain', () => {
         }],
       }))
 
-      const scheduledItem = store.scheduledTimeline?.[0]
+      const scheduledItem = store.scheduledTimeline?.find(
+        (entry) => entry.item.title === 'Opening Song',
+      )
       if (!scheduledItem) {
         throw new Error('Expected the current meeting week to have a schedule.')
       }
 
       expect(scheduledItem.scheduledStartMs)
-        .toBe(Date.parse('2026-12-23T08:10:00.000Z'))
+        .toBe(Date.parse('2026-12-23T08:10:30.000Z'))
       store.startItem(scheduledItem.item.id, scheduledItem.scheduledEndMs, Date.now())
       expect(store.runtime.targetEndTimes[scheduledItem.item.id])
         .toBe(Date.parse('2026-12-23T08:13:00.000Z'))
@@ -322,7 +413,9 @@ describe('meeting domain', () => {
           parts: { gems: [], ministry: [], living: [] },
         }],
       }))
-      const itemId = store.selectedWeek?.items[0].id
+      const itemId = store.selectedWeek?.items.find(
+        (item) => item.title === 'Opening Song',
+      )?.id
       if (!itemId) {
         throw new Error('Expected the selected week to contain an opening item.')
       }
@@ -343,7 +436,7 @@ describe('meeting domain', () => {
       const restoredStore = useMeetingStore()
 
       expect(restoredStore.runtime.scheduledEndTimes[itemId])
-        .toBe(Date.parse('2026-12-23T08:14:00.000Z'))
+        .toBe(Date.parse('2026-12-23T08:14:30.000Z'))
       expect(restoredStore.runtime.targetEndTimes[itemId])
         .toBe(Date.parse('2026-12-23T08:13:00.000Z'))
       expect(restoredStore.persistenceError).toBeNull()

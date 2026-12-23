@@ -28,7 +28,7 @@ describe('app item navigation', () => {
     await wrapper.get('button[aria-label="Open runtime view for Initial Call"]').trigger('click')
     expect(wrapper.get('.runtime-view h2').text()).toBe('Initial Call')
     expect(wrapper.get('[aria-label="Next meeting item"]').text())
-      .toContain('Midweek Song')
+      .toContain("Chairman's Commendation and Counsel: Initial Call")
 
     await wrapper.get('.back-button').trigger('click')
     expect(wrapper.find('.runtime-view').exists()).toBe(false)
@@ -106,6 +106,14 @@ describe('app item navigation', () => {
   it('shows actionable validation errors for an invalid imported part', async () => {
     setActivePinia(createPinia())
     const wrapper = mount(App)
+    expect(wrapper.find('input[type="file"]').exists()).toBe(false)
+    expect(wrapper.find('#meeting-start-time').exists()).toBe(false)
+
+    await wrapper.get('nav[aria-label="Main navigation"] button:nth-child(2)')
+      .trigger('click')
+    expect(wrapper.find('input[type="file"]').exists()).toBe(true)
+    expect(wrapper.find('#meeting-start-time').exists()).toBe(true)
+
     const file = new File([], 'invalid-schedule.json', { type: 'application/json' })
     Object.defineProperty(file, 'text', {
       value: async () => JSON.stringify({

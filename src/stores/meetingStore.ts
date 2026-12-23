@@ -3,6 +3,7 @@ import {
   calculateActualTargetEnd,
   calculateMeetingTotals,
   calculateScheduledTimeline,
+  OFFICIAL_MEETING_LIMIT_MINUTES,
   type MeetingDurationSummary,
   type ScheduledMeetingItem,
 } from '../runtime/meetingRuntime'
@@ -332,20 +333,78 @@ export const useMeetingStore = defineStore('meeting', {
         return null
       }
 
+      const items = week.items.map((item) => {
+        if (item.metadata?.configuredDuration !== true) {
+          return item
+        }
+        if (item.type === 'song') {
+          return { ...item, allottedMinutes: state.configuration.songDurationMinutes }
+        }
+        if (item.type === 'prayer') {
+          return { ...item, allottedMinutes: state.configuration.prayerDurationMinutes }
+        }
+        return item
+      })
+      const plannedMinutes = items.reduce((total, item) => total + item.allottedMinutes, 0)
+      let concludingCommentsIndex = -1
+      for (let index = items.length - 1; index >= 0; index--) {
+        if (items[index].type === 'concludingComments') {
+          concludingCommentsIndex = index
+          break
+        }
+      }
+      const assignmentIndices = items
+        .map((item, index) => item.type === 'assignment' && index < concludingCommentsIndex
+          ? index
+          : -1)
+        .filter((index) => index >= 0)
+      let overageMinutes = plannedMinutes - OFFICIAL_MEETING_LIMIT_MINUTES
+
+      if (overageMinutes > 0 && concludingCommentsIndex >= 0 && assignmentIndices.length > 0) {
+        const minimumMinutes = 1
+        const lastAssignmentIndex = assignmentIndices[assignmentIndices.length - 1]
+        const reduceItem = (index: number, requestedMinutes: number): number => {
+          const item = items[index]
+          const reduction = Math.min(
+            requestedMinutes,
+            Math.max(0, item.allottedMinutes - minimumMinutes),
+          )
+          if (reduction > 0) {
+            items[index] = {
+              ...item,
+              allottedMinutes: item.allottedMinutes - reduction,
+              scheduleAdjustment: {
+                originalMinutes: item.scheduleAdjustment?.originalMinutes
+                  ?? item.allottedMinutes,
+              },
+            }
+          }
+          return reduction
+        }
+
+        overageMinutes -= reduceItem(lastAssignmentIndex, overageMinutes)
+        let earlierAssignments = assignmentIndices
+          .slice(0, -1)
+          .filter((index) => items[index].allottedMinutes > minimumMinutes)
+        while (overageMinutes > 0.000001 && earlierAssignments.length > 0) {
+          const reductionPerAssignment = overageMinutes / earlierAssignments.length
+          let totalReduced = 0
+          for (const index of earlierAssignments) {
+            totalReduced += reduceItem(index, reductionPerAssignment)
+          }
+          if (totalReduced === 0) {
+            break
+          }
+          overageMinutes -= totalReduced
+          earlierAssignments = earlierAssignments.filter(
+            (index) => items[index].allottedMinutes > minimumMinutes,
+          )
+        }
+      }
+
       return {
         ...week,
-        items: week.items.map((item) => {
-          if (item.metadata?.configuredDuration !== true) {
-            return item
-          }
-          if (item.type === 'song') {
-            return { ...item, allottedMinutes: state.configuration.songDurationMinutes }
-          }
-          if (item.type === 'prayer') {
-            return { ...item, allottedMinutes: state.configuration.prayerDurationMinutes }
-          }
-          return item
-        }),
+        items,
       }
     },
     scheduledTimeline(): ScheduledMeetingItem[] | null {

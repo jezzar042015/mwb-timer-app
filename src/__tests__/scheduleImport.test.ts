@@ -33,16 +33,25 @@ describe('monthly schedule import', () => {
 
     expect(schedule.weeks).toHaveLength(1)
     expect(schedule.weeks[0].items.map((item) => item.title)).toEqual([
+      "Chairman's Welcome and Opening Song Introduction",
       'Opening Song',
       'Opening Prayer',
       'Opening Comments',
       'Psalm 83:18',
+      "Chairman's Introduction: Initial Call",
       'Initial Call',
+      "Chairman's Commendation and Counsel: Initial Call",
       'Midweek Song',
+      "Chairman's Introduction: Local Needs",
       'Local Needs',
       'Closing Song',
       'Closing Prayer',
     ])
+    expect(schedule.weeks[0].items[0]).toMatchObject({
+      type: 'chairmanIntroduction',
+      allottedMinutes: 0.5,
+      metadata: { relatedItemId: '2027-01-04:song:0' },
+    })
   })
 
   it('ignores untimed accessory records and uses configured durations for songs and prayers', () => {
@@ -53,7 +62,7 @@ describe('monthly schedule import', () => {
         ministry: [{ id: 'reader', role: 'Reader', type: 'reader' }],
         living: [{ id: 'l1', title: 'Concluding Comments', time: 3 }],
       }],
-      songs: [148, 30, 8],
+      songs: [999, 998, 997],
     }, configuration)
 
     const items = schedule.weeks[0].items
@@ -135,11 +144,12 @@ describe('monthly schedule import', () => {
           ],
           ministry: [
             { id: '202612.3.3', time: 3, title: '3. Initial Call' },
+            { id: '202612.3.4', time: 4, title: '4. Return Visit' },
           ],
           living: [
-            { id: '202612.3.4', time: 30, title: '4. Congregation Bible Study' },
-            { id: '202612.3.4.r', class: 'accessory', alt: 'Reader:' },
-            { id: '202612.3.5', time: 3, reference: 'Concluding Comments' },
+            { id: '202612.3.5', time: 30, title: '5. Congregation Bible Study' },
+            { id: '202612.3.5.r', class: 'accessory', alt: 'Reader:' },
+            { id: '202612.3.6', time: 3, reference: 'Concluding Comments' },
           ],
         },
       }],
@@ -152,21 +162,49 @@ describe('monthly schedule import', () => {
     expect(week.date).toBe('2026-12-21')
     expect(week.title).toBe('DECEMBER 21-27')
     expect(week.items.map((item) => item.title)).toEqual([
+      "Chairman's Welcome and Opening Song Introduction",
       'Opening Song',
       'Opening Prayer',
       'Opening Comments',
       '1. Assignment One',
+      "Chairman's Introduction: 2. Bible Reading",
       '2. Bible Reading',
+      "Chairman's Commendation, Counsel, and Introduction: 3. Initial Call",
       '3. Initial Call',
+      "Chairman's Commendation, Counsel, and Introduction: 4. Return Visit",
+      '4. Return Visit',
+      "Chairman's Commendation and Counsel: 4. Return Visit",
       'Midweek Song',
-      '4. Congregation Bible Study',
+      "Chairman's Introduction: 5. Congregation Bible Study",
+      '5. Congregation Bible Study',
       'Concluding Comments',
       'Closing Song',
       'Closing Prayer',
     ])
+    expect(week.items.map((item) => item.order)).toEqual(
+      week.items.map((_, index) => index),
+    )
+    expect(week.items.filter((item) => item.type === 'chairmanIntroduction'))
+      .toHaveLength(3)
+    expect(week.items.filter((item) => item.type === 'chairmanCounsel'))
+      .toHaveLength(3)
+    expect(week.items.filter((item) => (
+      item.type === 'chairmanIntroduction' || item.type === 'chairmanCounsel'
+    )).map((item) => item.allottedMinutes)).toEqual([0.5, 0.5, 1, 1, 1, 0.5])
+    expect(week.items.find((item) => (
+      item.title === "Chairman's Commendation, Counsel, and Introduction: 3. Initial Call"
+    ))?.metadata?.introducedItemId).toBe('202612.3:202612.3.3')
+    expect(week.items.find((item) => item.title === '1. Assignment One')?.type)
+      .toBe('assignment')
     expect(week.items.find((item) => item.title === 'Opening Song')?.songNumber).toBe(128)
+    expect(week.items.find((item) => item.title === 'Opening Song')?.allottedMinutes)
+      .toBeCloseTo(137 / 60)
     expect(week.items.find((item) => item.title === 'Midweek Song')?.songNumber).toBe(139)
+    expect(week.items.find((item) => item.title === 'Midweek Song')?.allottedMinutes)
+      .toBeCloseTo(207 / 60)
     expect(week.items.find((item) => item.title === 'Closing Song')?.songNumber).toBe(154)
+    expect(week.items.find((item) => item.title === 'Closing Song')?.allottedMinutes)
+      .toBeCloseTo(239 / 60)
     expect(week.items.find((item) => item.title === '1. Assignment One')?.assignmentNumber)
       .toBe(1)
     expect(week.items.find((item) => item.title === '1. Assignment One')?.role)

@@ -15,6 +15,8 @@ The main objective is to help the meeting chairman, speakers, students, and othe
 
 This is primarily a runtime management tool, not a meeting assignment management system.
 
+Keep the meeting program and runtime on the Meeting page, separate from schedule import and configuration on the Settings page. Switch between these in-app views without adding a router.
+
 ## 2. Official References
 Use these official publications as the authoritative sources for meeting structure and timing:
 
@@ -23,6 +25,9 @@ Use these official publications as the authoritative sources for meeting structu
 
 **Official meeting guidelines (S-38):**
 [https://www.jw.org/en/library/guidelines/Instructions-for-Our-Christian-Life-and-Ministry-Meeting/Instructions-for-Our-Christian-Life-and-Ministry-Meeting/](https://www.jw.org/en/library/guidelines/Instructions-for-Our-Christian-Life-and-Ministry-Meeting/Instructions-for-Our-Christian-Life-and-Ministry-Meeting/)
+
+**Meeting song video runtimes:**
+[https://www.jw.org/en/library/videos/#en/categories/VODSJJMeetings](https://www.jw.org/en/library/videos/#en/categories/VODSJJMeetings)
 
 Do not assume that every week has the same number of assignments or that every section has a fixed structure.
 
@@ -41,13 +46,14 @@ The meeting also includes:
 - A song between the second and third main sections.
 - Concluding comments.
 - Closing song and prayer.
-There are normally three songs and two prayers in the meeting.
+There are normally three songs and two prayers in the meeting. Add a 30-second chairman welcome and opening-song introduction immediately before the opening song.
 
-Songs and prayers have estimated durations:
+The opening and concluding comments are chairman parts. The chairman introduces the regular assignments. Treat the first assignment's introduction as part of the opening comments; add a separate 30-second introduction before each later assignment unless the preceding student assignment's one-minute chairman item already includes that introduction. After Bible Reading and each Apply Yourself to the Field Ministry assignment, add one minute for the chairman's commendation and counsel. When the next assignment is also a student assignment, include its introduction in that same one-minute item rather than adding a separate introduction. These timed items count toward the meeting total.
 
-- Songs: approximately 2–5 minutes each.
+Use the listed video runtime for a numbered song when available; the configured song duration is a fallback for unknown song numbers. Prayer durations remain estimated:
+
 - Prayers: approximately 1–2 minutes each.
-These durations should be configurable rather than permanently hardcoded.
+The fallback song duration and prayer duration should be configurable.
 
 The number of assignments within each main section varies from week to week. Some weeks may have three assignments in a section, while others may have more or fewer.
 
@@ -60,7 +66,7 @@ The application should allow the user to configure:
 
 - Meeting start time.
 - Local timezone (use the device's timezone by default, but allow configuration if needed).
-- Estimated song duration.
+- Fallback estimated song duration for songs without a listed runtime.
 - Estimated prayer duration.
 The meeting start time is the foundation of the entire runtime calculation.
 
@@ -114,7 +120,9 @@ The importer should:
 - Preserve useful source metadata, such as Bible reading, song numbers, and roles, even when it is not needed for runtime calculations.
 - Ignore non-timed accessory records, such as reader labels, as separate timed items while retaining relevant metadata where appropriate.
 - Add the opening song and prayer before the weekly parts, the second song between the ministry and living sections, and the closing song and prayer after concluding comments. Use the month's song list for song numbers.
-- Use the configured estimated durations for songs and prayers because the source file does not supply their runtime.
+- Use the listed JW.org meeting-song video runtime for known song numbers; use the configured song estimate when a number has no listed runtime.
+- Add separate 30-second chairman introductions before regular assignments after the first, plus one-minute commendation and counsel items after Bible Reading and each ministry assignment.
+- Use the configured estimated duration for prayers because the source file does not supply their runtime.
 - Validate the file and report invalid or incomplete weeks clearly; do not silently discard or invent assignment durations.
 
 An imported monthly schedule is the source program data. Runtime calculations and congregation configuration must not overwrite its published titles, order, or allotted durations. Users can select any imported week to run its meeting.
@@ -282,9 +290,9 @@ The application should calculate:
 - Remaining time until the 105-minute limit.
 If the calculated program exceeds the 105-minute limit, clearly identify the discrepancy.
 
-Do not silently shorten assignments or modify official workbook durations to force the schedule into 105 minutes.
+When the program exceeds 105 minutes and has concluding comments, adjust the final assignment before concluding comments first. Keep that assignment at a minimum of one minute; spread any remaining reduction equally across earlier assignments, also keeping them at least one minute. If the overage cannot be absorbed, continue to show the remaining discrepancy.
 
-The application should help users identify potential timing problems rather than make unauthorized changes to the meeting program.
+These are runtime-only adjustments: preserve each published duration in the imported source and clearly show any adjusted duration and its original value.
 
 ## 10. Important Business Rules
 
@@ -303,7 +311,7 @@ The application should help users identify potential timing problems rather than
 13. Monthly schedules are imported manually from the existing schedule parser's JSON output; the app does not automatically fetch or scrape schedules.
 14. One monthly import may contain multiple weeks, and the app must make those weeks selectable.
 15. Importing must preserve source program metadata and published part durations; runtime-only items must not mutate the source data.
-16. The imported source provides song numbers but not song or prayer runtimes; those timed items use the congregation's configured estimates.
+16. The imported source provides song numbers but not runtimes; use the listed JW.org video runtime for known songs, the configured song estimate as fallback, and the configured prayer estimate for prayers.
 17. Untimed accessory records are metadata, not meeting-duration items.
 
 ## 11. Development Approach

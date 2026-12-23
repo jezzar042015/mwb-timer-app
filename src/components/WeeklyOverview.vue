@@ -13,6 +13,7 @@ import {
 import { useMeetingCountdown } from '../composables/useMeetingCountdown'
 import { useMeetingStore } from '../stores/meetingStore'
 import { formatMeetingTime } from '../domain/timeFormat'
+import { formatMeetingDuration } from '../domain/durationFormat'
 
 const props = defineProps<{
   week: WeeklyMeetingProgram
@@ -98,12 +99,19 @@ function itemStatus(entry: Extract<OverviewEntry, { kind: 'item' }>) {
   )
 }
 
-function formatTime(timestamp: number): string {
-  return formatMeetingTime(timestamp, meetingStore.configuration.timezone)
+function formatTime(timestamp: number, includeSeconds = false): string {
+  return formatMeetingTime(
+    timestamp,
+    meetingStore.configuration.timezone,
+    includeSeconds,
+  )
 }
 
-function formatDuration(minutes: number): string {
-  return `${minutes} min`
+function formatItemTime(timestamp: number, item: TimedMeetingItem): string {
+  return formatTime(
+    timestamp,
+    !Number.isInteger(item.allottedMinutes) || timestamp % 60_000 !== 0,
+  )
 }
 
 const limitMessage = computed(() => {
@@ -111,12 +119,12 @@ const limitMessage = computed(() => {
     return ''
   }
   if (props.totals.exceedsLimit) {
-    return `Over the 105-minute limit by ${props.totals.discrepancyMinutes} min.`
+    return `Over the 105-minute limit by ${formatMeetingDuration(props.totals.discrepancyMinutes)}.`
   }
-  if (props.totals.remainingMinutes === 0) {
+  if (Math.round(props.totals.remainingMinutes * 60) === 0) {
     return 'Program matches the 105-minute limit.'
   }
-  return `${props.totals.remainingMinutes} min remaining before the 105-minute limit.`
+  return `${formatMeetingDuration(props.totals.remainingMinutes)} remaining before the 105-minute limit.`
 })
 </script>
 
@@ -132,7 +140,7 @@ const limitMessage = computed(() => {
       <dl>
         <div>
           <dt>Planned duration</dt>
-          <dd>{{ formatDuration(totals.totalPlannedMinutes) }}</dd>
+          <dd>{{ formatMeetingDuration(totals.totalPlannedMinutes) }}</dd>
         </div>
         <div>
           <dt>Expected meeting end</dt>
@@ -159,6 +167,14 @@ const limitMessage = computed(() => {
         :class="[
           entry.kind === 'heading' ? 'overview-section-heading' : 'overview-item',
           {
+            'is-chairman-item':
+              entry.kind === 'item'
+              && (
+                entry.item.type === 'openingComments'
+                || entry.item.type === 'concludingComments'
+                || entry.item.type === 'chairmanIntroduction'
+                || entry.item.type === 'chairmanCounsel'
+              ),
             'is-running':
               entry.kind === 'item'
               && meetingStore.runtime.isRunning
@@ -181,10 +197,15 @@ const limitMessage = computed(() => {
           >
             <div class="item-main">
               <strong>{{ entry.item.title }}</strong>
-              <span class="item-duration">{{ formatDuration(entry.item.allottedMinutes) }}</span>
+              <span class="item-duration">{{ formatMeetingDuration(entry.item.allottedMinutes) }}</span>
+              <span v-if="entry.item.scheduleAdjustment" class="duration-adjustment">
+                Adjusted from {{ formatMeetingDuration(entry.item.scheduleAdjustment.originalMinutes) }}
+                to fit the 105-minute limit
+              </span>
             </div>
             <span v-if="entry.scheduledStartMs !== undefined && entry.scheduledEndMs !== undefined" class="item-schedule">
-              {{ formatTime(entry.scheduledStartMs) }} – {{ formatTime(entry.scheduledEndMs) }}
+              {{ formatItemTime(entry.scheduledStartMs, entry.item) }}
+              – {{ formatItemTime(entry.scheduledEndMs, entry.item) }}
             </span>
             <span v-else class="item-schedule">Scheduled time unavailable</span>
             <span
@@ -276,6 +297,11 @@ const limitMessage = computed(() => {
   border-bottom: 1px solid #edf0f4;
 }
 
+.overview-item.is-chairman-item {
+  border-left: 3px solid #d6dfec;
+  background: #f5f7fb;
+}
+
 .overview-item.is-running {
   border-left: 4px solid #2563eb;
   background: #eff6ff;
@@ -313,7 +339,8 @@ const limitMessage = computed(() => {
 .item-duration,
 .item-schedule,
 .item-status,
-.song-number {
+.song-number,
+.duration-adjustment {
   color: #5d6675;
   font-size: 0.9rem;
 }

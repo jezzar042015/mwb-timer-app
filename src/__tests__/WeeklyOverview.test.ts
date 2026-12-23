@@ -48,7 +48,9 @@ describe('weekly meeting overview', () => {
 
     const nowMs = timeline[0].scheduledStartMs
     vi.setSystemTime(nowMs)
-    const [openingSong, openingPrayer, openingComments] = week.items
+    const openingSong = week.items.find((item) => item.title === 'Opening Song')
+    const openingPrayer = week.items.find((item) => item.title === 'Opening Prayer')
+    const openingComments = week.items.find((item) => item.title === 'Opening Comments')
     if (!openingSong || !openingPrayer || !openingComments) {
       throw new Error('Expected opening items in the imported program.')
     }
@@ -72,19 +74,33 @@ describe('weekly meeting overview', () => {
       ])
     expect(wrapper.findAll('.overview-item strong').map((title) => title.text()))
       .toEqual([
+        "Chairman's Welcome and Opening Song Introduction",
         'Opening Song',
         'Opening Prayer',
         'Opening Comments',
         'Psalm 83:18',
+        "Chairman's Introduction: Initial Call",
         'Initial Call',
+        "Chairman's Commendation and Counsel: Initial Call",
         'Midweek Song',
+        "Chairman's Introduction: Local Needs",
         'Local Needs',
         'Closing Song',
         'Closing Prayer',
       ])
-    expect(wrapper.findAll('.overview-item')[0].text()).toContain('07:00 PM – 07:04 PM')
-    expect(wrapper.findAll('.overview-item')[1].classes()).toContain('is-running')
-    expect(wrapper.findAll('.overview-item')[1].attributes('data-running')).toBe('true')
+    expect(wrapper.findAll('.overview-item.is-chairman-item strong')
+      .map((title) => title.text()))
+      .toEqual([
+        "Chairman's Welcome and Opening Song Introduction",
+        'Opening Comments',
+        "Chairman's Introduction: Initial Call",
+        "Chairman's Commendation and Counsel: Initial Call",
+        "Chairman's Introduction: Local Needs",
+      ])
+    expect(wrapper.findAll('.overview-item')[1].text())
+      .toContain('07:00:30 PM – 07:04:24 PM')
+    expect(wrapper.findAll('.overview-item')[2].classes()).toContain('is-running')
+    expect(wrapper.findAll('.overview-item')[2].attributes('data-running')).toBe('true')
 
     const statuses = wrapper.findAll('[data-status]').map((element) =>
       element.attributes('data-status'),
@@ -94,13 +110,91 @@ describe('weekly meeting overview', () => {
     expect(statuses).toContain('completed')
     expect(statuses).toContain('upcoming')
 
-    expect(wrapper.text()).toContain('47 min')
-    expect(wrapper.text()).toContain('07:47 PM')
+    expect(wrapper.text()).toContain('46 min')
+    expect(wrapper.text()).toContain('07:46 PM')
     expect(wrapper.text()).toContain('08:45 PM')
-    expect(wrapper.text()).toContain('58 min remaining before the 105-minute limit.')
+    expect(wrapper.text()).toContain('58 min 30 sec remaining before the 105-minute limit.')
+    expect(wrapper.text()).toContain('30 sec')
 
     await wrapper.get('button[aria-label="Open runtime view for Psalm 83:18"]').trigger('click')
-    expect(wrapper.emitted('selectItem')).toEqual([[week.items[3].id]])
+    expect(wrapper.emitted('selectItem')).toEqual([[
+      week.items.find((item) => item.title === 'Psalm 83:18')?.id,
+    ]])
+    wrapper.unmount()
+  })
+
+  it('highlights opening and concluding comments as chairman parts', () => {
+    setActivePinia(createPinia())
+    const wrapper = mount(WeeklyOverview, {
+      props: {
+        week: {
+          id: 'chairman-comments',
+          title: 'Chairman Comments',
+          items: [
+            {
+              id: 'opening-comments',
+              type: 'openingComments',
+              title: 'Opening Comments',
+              section: 'Treasures From God\'s Word',
+              allottedMinutes: 1,
+              order: 0,
+            },
+            {
+              id: 'concluding-comments',
+              type: 'concludingComments',
+              title: 'Concluding Comments',
+              section: 'Living as Christians',
+              allottedMinutes: 3,
+              order: 1,
+            },
+          ],
+        },
+        timeline: null,
+        totals: null,
+      },
+    })
+
+    expect(wrapper.findAll('.overview-item.is-chairman-item strong')
+      .map((title) => title.text()))
+      .toEqual(['Opening Comments', 'Concluding Comments'])
+    wrapper.unmount()
+  })
+
+  it('formats fractional time remaining as minutes and seconds', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    const schedule = store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: '2027-01-04',
+        date: '2027-01-04',
+        title: 'Fractional Remaining Time',
+        gems: [{ id: 'g1', title: 'Assignment', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+    }))
+    const timeline = store.scheduledTimeline
+    const totals = store.meetingTotals
+    const week = schedule.weeks[0]
+    if (!timeline || !totals || !week) {
+      throw new Error('Expected imported week to have a dated schedule.')
+    }
+
+    const wrapper = mount(WeeklyOverview, {
+      props: {
+        week,
+        timeline,
+        totals: {
+          ...totals,
+          totalPlannedMinutes: 104 + 43 / 60,
+          remainingMinutes: 0.2833333333333144,
+          discrepancyMinutes: -0.2833333333333144,
+        },
+      },
+    })
+
+    expect(wrapper.get('[role="status"]').text())
+      .toBe('17 sec remaining before the 105-minute limit.')
     wrapper.unmount()
   })
 
@@ -122,7 +216,7 @@ describe('weekly meeting overview', () => {
         ministry: [],
         living: [],
       }],
-      songs: [1, 2, 3],
+      songs: [999, 998, 997],
     }))
 
     const wrapper = mount(WeeklyOverview, {
@@ -134,9 +228,53 @@ describe('weekly meeting overview', () => {
     })
 
     expect(wrapper.get('[role="alert"]').text())
-      .toContain('Over the 105-minute limit by 33 min.')
+      .toContain('Over the 105-minute limit by 34 min.')
     expect(schedule.weeks[0].items.find((item) => item.title === 'Long Assignment')
       ?.allottedMinutes).toBe(120)
+    wrapper.unmount()
+  })
+
+  it('shows the original published duration beside a runtime adjustment', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.updateConfiguration({
+      startTime: '19:00',
+      timezone: 'UTC',
+      songDurationMinutes: 4,
+      prayerDurationMinutes: 2,
+    })
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: '2027-01-04',
+        date: '2027-01-04',
+        title: 'Adjusted Week',
+        gems: [
+          { id: 'comments', title: 'Opening Comments', time: 1 },
+          { id: 'first', title: '1. First Assignment', time: 48 },
+          { id: 'reading', title: '2. Bible Reading', time: 4 },
+        ],
+        ministry: [{ id: 'ministry', title: '3. Initial Call', time: 5 }],
+        living: [
+          { id: 'study', title: '4. Congregation Bible Study', time: 30 },
+          { id: 'closing-comments', title: 'Concluding Comments', time: 1 },
+        ],
+      }],
+    }))
+    const week = store.selectedWeek
+    const timeline = store.scheduledTimeline
+    const totals = store.meetingTotals
+    if (!week || !timeline || !totals) {
+      throw new Error('Expected the adjusted program to have a complete schedule.')
+    }
+
+    const wrapper = mount(WeeklyOverview, {
+      props: { week, timeline, totals },
+    })
+
+    expect(wrapper.text()).toContain('Planned duration105 min')
+    expect(wrapper.text()).toContain('26 min 30 sec')
+    expect(wrapper.text()).toContain('Adjusted from 30 min to fit the 105-minute limit')
+    expect(wrapper.text()).toContain('Program matches the 105-minute limit.')
     wrapper.unmount()
   })
 })

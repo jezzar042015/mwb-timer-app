@@ -5,6 +5,7 @@ import type {
   WeeklyMeetingProgram,
 } from './meeting'
 import { createTimedMeetingCollection } from './meeting'
+import { getSongDurationMinutes } from './songDurations'
 
 export class ScheduleImportError extends Error {
   constructor(message: string) {
@@ -236,15 +237,19 @@ function createTimedSong(
   duration: number,
   order: number,
 ): TimedMeetingItem {
+  const songNumberValue = songNumber(number)
+  const videoDuration = getSongDurationMinutes(songNumberValue)
   return {
     id: `${weekId}:song:${order}`,
     type: 'song',
     title,
     section: 'Meeting Songs',
-    allottedMinutes: duration,
-    songNumber: songNumber(number),
+    allottedMinutes: videoDuration ?? duration,
+    songNumber: songNumberValue,
     order,
-    metadata: { configuredDuration: true },
+    metadata: videoDuration === undefined
+      ? { configuredDuration: true }
+      : { durationSource: 'jw-video-catalog' },
   }
 }
 
@@ -277,6 +282,88 @@ function addWeeksToDate(date: string, weekOffset: number): string | undefined {
   }
   parsedDate.setUTCDate(parsedDate.getUTCDate() + weekOffset * 7)
   return parsedDate.toISOString().slice(0, 10)
+}
+
+function createChairmanTimedItem(
+  relatedItem: TimedMeetingItem,
+  type: 'chairmanIntroduction' | 'chairmanCounsel',
+  order: number,
+  options: { nextStudent?: TimedMeetingItem; title?: string } = {},
+): TimedMeetingItem {
+  const isIntroduction = type === 'chairmanIntroduction'
+  const { nextStudent, title } = options
+  return {
+    id: `${relatedItem.id}:${isIntroduction ? 'chairman-introduction' : 'chairman-counsel'}`,
+    type,
+    title: title ?? (
+      isIntroduction
+        ? `Chairman's Introduction: ${relatedItem.title}`
+        : nextStudent
+          ? `Chairman's Commendation, Counsel, and Introduction: ${nextStudent.title}`
+          : `Chairman's Commendation and Counsel: ${relatedItem.title}`
+    ),
+    section: relatedItem.section,
+    allottedMinutes: isIntroduction ? 0.5 : 1,
+    order,
+    metadata: nextStudent
+      ? { relatedItemId: relatedItem.id, introducedItemId: nextStudent.id }
+      : { relatedItemId: relatedItem.id },
+  }
+}
+
+function isStudentAssignment(item: TimedMeetingItem): boolean {
+  return item.type === 'assignment'
+    && (
+      item.section === SECTION_NAMES.ministry
+      || /bible reading/i.test(item.title)
+    )
+}
+
+function addChairmanTimers(items: TimedMeetingItem[]): TimedMeetingItem[] {
+  const assignments = items.filter((item) => item.type === 'assignment')
+  const hasOpeningComments = items.some((item) => item.type === 'openingComments')
+  const adjusted: TimedMeetingItem[] = []
+  let assignmentIndex = 0
+  for (const item of items) {
+    if (item.type === 'song' && item.title === 'Opening Song') {
+      adjusted.push(
+        createChairmanTimedItem(item, 'chairmanIntroduction', adjusted.length, {
+          title: "Chairman's Welcome and Opening Song Introduction",
+        }),
+      )
+    }
+
+    if (item.type !== 'assignment') {
+      adjusted.push({ ...item, order: adjusted.length })
+      continue
+    }
+
+    const currentAssignmentIndex = assignmentIndex++
+    const previousAssignment = assignments[currentAssignmentIndex - 1]
+    const nextAssignment = assignments[currentAssignmentIndex + 1]
+    const combinesNextStudentIntroduction =
+      previousAssignment !== undefined
+      && isStudentAssignment(previousAssignment)
+      && isStudentAssignment(item)
+
+    if (
+      (currentAssignmentIndex > 0 || !hasOpeningComments)
+      && !combinesNextStudentIntroduction
+    ) {
+      adjusted.push(createChairmanTimedItem(item, 'chairmanIntroduction', adjusted.length))
+    }
+    adjusted.push({ ...item, order: adjusted.length })
+
+    if (isStudentAssignment(item)) {
+      const nextStudent = nextAssignment && isStudentAssignment(nextAssignment)
+        ? nextAssignment
+        : undefined
+      adjusted.push(
+        createChairmanTimedItem(item, 'chairmanCounsel', adjusted.length, { nextStudent }),
+      )
+    }
+  }
+  return adjusted
 }
 
 export function parseMonthlySchedule(
@@ -367,6 +454,7 @@ export function parseMonthlySchedule(
           ) {
             parsed.bibleReading = firstString(weekValue, ['bibleReading', 'bible_reading'])
           }
+          parsed.order = order
           items.push(parsed)
           order++
         }
@@ -389,7 +477,7 @@ export function parseMonthlySchedule(
       sourceId,
       date,
       title,
-      items: createTimedMeetingCollection(items),
+      items: createTimedMeetingCollection(addChairmanTimers(items)),
     }
   })
 

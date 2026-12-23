@@ -25,7 +25,8 @@ watch(configurationDraft, (configuration) => {
   <section class="configuration-view" aria-labelledby="configuration-heading">
     <h2 id="configuration-heading">Meeting configuration</h2>
     <p class="configuration-intro">
-      Changes update the schedule immediately. Timezone must be a valid IANA timezone.
+      Numbered songs use their video runtimes when available; this duration is the fallback.
+      Timezone must be a valid IANA timezone.
     </p>
 
     <div class="configuration-fields">
@@ -47,7 +48,7 @@ watch(configurationDraft, (configuration) => {
         required
       />
 
-      <label for="song-duration">Estimated song duration (minutes)</label>
+      <label for="song-duration">Fallback song duration (minutes)</label>
       <input
         id="song-duration"
         v-model.number="configurationDraft.songDurationMinutes"

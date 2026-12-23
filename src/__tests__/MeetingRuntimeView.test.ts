@@ -28,7 +28,6 @@ function createRuntimeProgram() {
       ministry: [],
       living: [],
     }],
-    songs: [148, 30, 8],
   }))
   const week = schedule.weeks[0]
   const timeline = store.scheduledTimeline
@@ -53,8 +52,8 @@ describe('meeting runtime view', () => {
 
     expect(wrapper.get('h2').text()).toBe('Spiritual Gems')
     expect(wrapper.text()).toContain('Assignment 2')
-    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:07 PM')
-    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:17 PM')
+    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:08 PM')
+    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:18 PM')
     expect(wrapper.get('[data-testid="actual-start"]').text()).toBe('Not started')
     expect(wrapper.get('[data-testid="target-end"]').text()).toBe('Not started')
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('--:--')
@@ -62,12 +61,62 @@ describe('meeting runtime view', () => {
     wrapper.unmount()
   })
 
+  it('shows 30-second chairman items with second-precision schedule times', () => {
+    const { week, timeline } = createRuntimeProgram()
+    const intro = week.items.find((programItem) =>
+      programItem.title === "Chairman's Introduction: Spiritual Gems",
+    )
+    if (!intro) {
+      throw new Error('Expected a chairman introduction in the meeting program.')
+    }
+    const wrapper = mount(MeetingRuntimeView, {
+      props: { week, timeline, itemId: intro.id },
+    })
+
+    expect(wrapper.get('.runtime-duration').text()).toBe('30 sec allotted')
+    expect(wrapper.get('.runtime-view').classes()).toContain('is-chairman-item')
+    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:07:30 PM')
+    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:08:00 PM')
+    wrapper.unmount()
+  })
+
+  it.each(['Opening Comments', 'Concluding Comments'])(
+    'highlights %s in the runtime view as a chairman part',
+    (title) => {
+      setActivePinia(createPinia())
+      const store = useMeetingStore()
+      store.importScheduleJson(JSON.stringify({
+        weeks: [{
+          id: '2027-01-04',
+          date: '2027-01-04',
+          title: 'Chairman Comments Week',
+          gems: [{ id: 'opening-comments', title: 'Opening Comments', time: 1 }],
+          ministry: [],
+          living: [{ id: 'concluding-comments', title: 'Concluding Comments', time: 3 }],
+        }],
+      }))
+      const week = store.selectedWeek
+      const item = week?.items.find((programItem) => programItem.title === title)
+      const timeline = store.scheduledTimeline
+      if (!week || !item) {
+        throw new Error(`Expected ${title} in the meeting program.`)
+      }
+
+      const wrapper = mount(MeetingRuntimeView, {
+        props: { week, timeline, itemId: item.id },
+      })
+
+      expect(wrapper.get('.runtime-view').classes()).toContain('is-chairman-item')
+      wrapper.unmount()
+    },
+  )
+
   it.each([
     {
       name: 'on-time',
       actualStartOffsetMs: 0,
       nowOffsetMs: 0,
-      targetEnd: '07:17 PM',
+      targetEnd: '07:18 PM',
       remaining: '10:00',
       status: 'ongoing',
     },
@@ -75,7 +124,7 @@ describe('meeting runtime view', () => {
       name: 'late',
       actualStartOffsetMs: 5 * 60_000,
       nowOffsetMs: 5 * 60_000,
-      targetEnd: '07:17 PM',
+      targetEnd: '07:18 PM',
       remaining: '05:00',
       status: 'ongoing',
     },
@@ -83,7 +132,7 @@ describe('meeting runtime view', () => {
       name: 'early',
       actualStartOffsetMs: -5 * 60_000,
       nowOffsetMs: -5 * 60_000,
-      targetEnd: '07:12 PM',
+      targetEnd: '07:13 PM',
       remaining: '10:00',
       status: 'ongoing',
     },
@@ -91,7 +140,7 @@ describe('meeting runtime view', () => {
       name: 'overtime',
       actualStartOffsetMs: 5 * 60_000,
       nowOffsetMs: 10 * 60_000 + 5_000,
-      targetEnd: '07:17 PM',
+      targetEnd: '07:18 PM',
       remaining: '-00:05',
       status: 'overtime',
     },
@@ -111,6 +160,7 @@ describe('meeting runtime view', () => {
         timeZone: 'UTC',
         hour: '2-digit',
         minute: '2-digit',
+        second: actualStartMs % 60_000 === 0 ? undefined : '2-digit',
         hourCycle: 'h12',
       }).format(new Date(actualStartMs)))
     expect(wrapper.get('[data-testid="target-end"]').text()).toBe(targetEnd)

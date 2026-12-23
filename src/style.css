@@ -60,3 +60,22 @@ body {
 .error {
   color: #b42318;
 }
+
+@media (max-width: 40rem) {
+  .meeting-app {
+    max-width: none;
+    margin: 0;
+    padding: 1rem 0;
+  }
+
+  .meeting-app > h1,
+  .meeting-app > .error,
+  .meeting-app > .page-navigation {
+    margin-right: 1rem;
+    margin-left: 1rem;
+  }
+
+  .meeting-app section {
+    border-radius: 0;
+  }
+}

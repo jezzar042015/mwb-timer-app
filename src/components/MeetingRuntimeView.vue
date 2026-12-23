@@ -9,6 +9,7 @@ import {
 import { useMeetingCountdown } from '../composables/useMeetingCountdown'
 import { useMeetingStore } from '../stores/meetingStore'
 import { formatMeetingTime } from '../domain/timeFormat'
+import { formatMeetingDuration } from '../domain/durationFormat'
 
 const props = defineProps<{
   week: WeeklyMeetingProgram
@@ -98,8 +99,20 @@ function proceedToNextItem() {
   }
 }
 
-function formatTime(timestamp: number): string {
-  return formatMeetingTime(timestamp, meetingStore.configuration.timezone)
+function formatTime(timestamp: number, includeSeconds = false): string {
+  return formatMeetingTime(
+    timestamp,
+    meetingStore.configuration.timezone,
+    includeSeconds,
+  )
+}
+
+function formatItemTime(timestamp: number): string {
+  const allottedMinutes = item.value?.allottedMinutes ?? 0
+  return formatTime(
+    timestamp,
+    !Number.isInteger(allottedMinutes) || timestamp % 60_000 !== 0,
+  )
 }
 
 function formatCountdown(seconds: number | null): string {
@@ -114,7 +127,17 @@ function formatCountdown(seconds: number | null): string {
 </script>
 
 <template>
-  <section class="runtime-view" aria-labelledby="runtime-heading">
+  <section
+    class="runtime-view"
+    :class="{
+      'is-chairman-item':
+        item?.type === 'openingComments'
+        || item?.type === 'concludingComments'
+        || item?.type === 'chairmanIntroduction'
+        || item?.type === 'chairmanCounsel',
+    }"
+    aria-labelledby="runtime-heading"
+  >
     <button class="back-button" type="button" @click="$emit('back')">
       Back to weekly overview
     </button>
@@ -124,31 +147,35 @@ function formatCountdown(seconds: number | null): string {
       <p v-if="item.assignmentNumber !== undefined">
         Assignment {{ item.assignmentNumber }}
       </p>
-      <p class="runtime-duration">{{ item.allottedMinutes }} min allotted</p>
+      <p class="runtime-duration">{{ formatMeetingDuration(item.allottedMinutes) }} allotted</p>
+      <p v-if="item.scheduleAdjustment" class="runtime-duration" role="status">
+        Adjusted from {{ formatMeetingDuration(item.scheduleAdjustment.originalMinutes) }}
+        to fit the 105-minute limit.
+      </p>
 
       <dl class="timing-details">
         <div>
           <dt>Scheduled start</dt>
           <dd data-testid="scheduled-start">
-            {{ scheduledItem ? formatTime(scheduledItem.scheduledStartMs) : 'Unavailable' }}
+            {{ scheduledItem ? formatItemTime(scheduledItem.scheduledStartMs) : 'Unavailable' }}
           </dd>
         </div>
         <div>
           <dt>Scheduled end</dt>
           <dd data-testid="scheduled-end">
-            {{ scheduledItem ? formatTime(scheduledItem.scheduledEndMs) : 'Unavailable' }}
+            {{ scheduledItem ? formatItemTime(scheduledItem.scheduledEndMs) : 'Unavailable' }}
           </dd>
         </div>
         <div>
           <dt>Actual start</dt>
           <dd data-testid="actual-start">
-            {{ actualStartMs === undefined ? 'Not started' : formatTime(actualStartMs) }}
+            {{ actualStartMs === undefined ? 'Not started' : formatItemTime(actualStartMs) }}
           </dd>
         </div>
         <div>
           <dt>Target end</dt>
           <dd data-testid="target-end">
-            {{ targetEndMs === undefined ? 'Not started' : formatTime(targetEndMs) }}
+            {{ targetEndMs === undefined ? 'Not started' : formatItemTime(targetEndMs) }}
           </dd>
         </div>
       </dl>
@@ -213,7 +240,7 @@ function formatCountdown(seconds: number | null): string {
       <section v-if="nextItem" class="next-item" aria-label="Next meeting item">
         <h3>Next item</h3>
         <strong>{{ nextItem.title }}</strong>
-        <span>{{ nextItem.allottedMinutes }} min</span>
+        <span>{{ formatMeetingDuration(nextItem.allottedMinutes) }}</span>
       </section>
       <p v-else class="last-item" role="status">This is the final item in the program.</p>
     </template>
@@ -226,6 +253,10 @@ function formatCountdown(seconds: number | null): string {
   display: grid;
   justify-items: start;
   gap: 1rem;
+}
+
+.runtime-view.is-chairman-item {
+  background: #f5f7fb;
 }
 
 .runtime-view h2,

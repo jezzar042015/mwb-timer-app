@@ -20,6 +20,8 @@ export type MeetingItemType =
   | 'prayer'
   | 'openingComments'
   | 'concludingComments'
+  | 'chairmanIntroduction'
+  | 'chairmanCounsel'
 
 export interface TimedMeetingItem {
   id: string
@@ -35,6 +37,9 @@ export interface TimedMeetingItem {
   songNumber?: number
   order: number
   metadata?: Record<string, unknown>
+  scheduleAdjustment?: {
+    originalMinutes: number
+  }
 }
 
 export type TimedMeetingCollection = TimedMeetingItem[]
@@ -100,6 +105,8 @@ export function validateTimedMeetingItem(item: unknown): TimedMeetingItem {
     'prayer',
     'openingComments',
     'concludingComments',
+    'chairmanIntroduction',
+    'chairmanCounsel',
   ]
 
   if (typeof candidate.id !== 'string' || !candidate.id.trim()) {
