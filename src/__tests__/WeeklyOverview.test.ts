@@ -160,6 +160,78 @@ describe('weekly meeting overview', () => {
     wrapper.unmount()
   })
 
+  it('confirms a hard reset of selected-week tracking and keeps the schedule', async () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.updateConfiguration({
+      startTime: '19:00',
+      timezone: 'UTC',
+      songDurationMinutes: 4,
+      prayerDurationMinutes: 3,
+    })
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: '2027-01-04',
+        date: '2027-01-04',
+        title: 'Reset Test Week',
+        gems: [
+          { id: 'g1', title: 'Assignment One', time: 10 },
+          { id: 'g2', title: 'Assignment Two', time: 5 },
+        ],
+        ministry: [],
+        living: [],
+      }],
+    }))
+    const week = store.selectedWeek
+    const timeline = store.scheduledTimeline
+    const totals = store.meetingTotals
+    if (!week || !timeline || !totals) {
+      throw new Error('Expected the reset test week to have a complete schedule.')
+    }
+
+    const assignments = week.items.filter((item) => item.title.startsWith('Assignment'))
+    const firstAssignment = assignments[0]
+    const secondAssignment = assignments[1]
+    const firstSchedule = timeline.find((entry) => entry.item.id === firstAssignment?.id)
+    const secondSchedule = timeline.find((entry) => entry.item.id === secondAssignment?.id)
+    if (!firstAssignment || !secondAssignment || !firstSchedule || !secondSchedule) {
+      throw new Error('Expected both assignments to have scheduled times.')
+    }
+    store.startItem(firstAssignment.id, firstSchedule.scheduledEndMs, firstSchedule.scheduledStartMs)
+    store.finishItem(firstAssignment.id)
+    store.startItem(secondAssignment.id, secondSchedule.scheduledEndMs, secondSchedule.scheduledStartMs)
+    const importedPrograms = JSON.stringify(store.importedSchedules)
+    const selectedWeekId = store.selectedWeekId
+
+    const wrapper = mount(WeeklyOverview, {
+      props: { week, timeline, totals },
+    })
+
+    await wrapper.get('button[aria-label="Reset tracking for Reset Test Week"]').trigger('click')
+    expect(wrapper.get('.reset-confirmation').text()).toContain('Reset all time tracking')
+    expect(store.runtime.completedItemIds).toContain(firstAssignment.id)
+    expect(store.runtime.activeItemId).toBe(secondAssignment.id)
+
+    await wrapper.get('.reset-confirmation button').trigger('click')
+    expect(store.runtime.completedItemIds).toContain(firstAssignment.id)
+
+    await wrapper.get('button[aria-label="Reset tracking for Reset Test Week"]').trigger('click')
+    await wrapper.get('button[aria-label="Confirm reset tracking"]').trigger('click')
+
+    expect(store.runtime).toMatchObject({
+      isRunning: false,
+      activeItemId: null,
+      actualStartTimes: {},
+      scheduledEndTimes: {},
+      targetEndTimes: {},
+      completedItemIds: [],
+    })
+    expect(store.selectedWeekId).toBe(selectedWeekId)
+    expect(JSON.stringify(store.importedSchedules)).toBe(importedPrograms)
+    expect(wrapper.find('.reset-confirmation').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('formats fractional time remaining as minutes and seconds', () => {
     setActivePinia(createPinia())
     const store = useMeetingStore()

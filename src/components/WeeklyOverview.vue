@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type {
   MeetingSectionHeading,
   TimedMeetingItem,
@@ -41,6 +41,7 @@ const MAIN_SECTIONS = new Set([
 ])
 
 const meetingStore = useMeetingStore()
+const resetConfirmationWeekId = ref<string | null>(null)
 const { nowMs } = useMeetingCountdown(() => {
   const activeItemId = meetingStore.runtime.activeItemId
   return activeItemId
@@ -87,6 +88,10 @@ const entries = computed<OverviewEntry[]>(() => {
   return result
 })
 
+const isConfirmingReset = computed(() =>
+  resetConfirmationWeekId.value === props.week.id,
+)
+
 function itemStatus(entry: Extract<OverviewEntry, { kind: 'item' }>) {
   if (entry.scheduledEndMs === undefined) {
     return null
@@ -114,6 +119,14 @@ function formatItemTime(timestamp: number, item: TimedMeetingItem): string {
   )
 }
 
+function confirmWeekReset() {
+  if (!isConfirmingReset.value) {
+    return
+  }
+  meetingStore.resetRuntime()
+  resetConfirmationWeekId.value = null
+}
+
 const limitMessage = computed(() => {
   if (!props.totals) {
     return ''
@@ -130,7 +143,45 @@ const limitMessage = computed(() => {
 
 <template>
   <section class="weekly-overview" aria-labelledby="program-heading">
-    <h2 id="program-heading">{{ week.title }}</h2>
+    <div class="overview-heading">
+      <h2 id="program-heading">{{ week.title }}</h2>
+      <button
+        type="button"
+        class="reset-week-button"
+        :aria-label="`Reset tracking for ${week.title}`"
+        @click="resetConfirmationWeekId = week.id"
+      >
+        Reset week tracking
+      </button>
+    </div>
+
+    <div
+      v-if="isConfirmingReset"
+      class="reset-confirmation"
+      role="group"
+      aria-labelledby="reset-confirmation-heading"
+    >
+      <p id="reset-confirmation-heading">
+        Reset all time tracking for {{ week.title }}? This clears all starts, the active timer,
+        and completed status. The imported schedule and settings will stay unchanged.
+      </p>
+      <div class="reset-confirmation-actions">
+        <button
+          type="button"
+          @click="resetConfirmationWeekId = null"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="confirm-reset-button"
+          aria-label="Confirm reset tracking"
+          @click="confirmWeekReset"
+        >
+          Reset tracking
+        </button>
+      </div>
+    </div>
 
     <section
       v-if="totals"
@@ -232,6 +283,14 @@ const limitMessage = computed(() => {
   gap: 1rem;
 }
 
+.overview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .weekly-overview h2,
 .weekly-overview h3,
 .weekly-overview p {
@@ -305,6 +364,45 @@ const limitMessage = computed(() => {
 .overview-item.is-running {
   border-left: 4px solid #2563eb;
   background: #eff6ff;
+}
+
+.reset-week-button,
+.reset-confirmation-actions button {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #aeb8c5;
+  border-radius: 0.35rem;
+  background: white;
+  color: #172033;
+  font: inherit;
+  cursor: pointer;
+}
+
+.reset-week-button,
+.confirm-reset-button {
+  border-color: #b42318;
+  color: #b42318;
+}
+
+.reset-confirmation {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid #e6b5b1;
+  border-radius: 0.5rem;
+  background: #fff8f7;
+}
+
+.reset-confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.reset-week-button:focus-visible,
+.reset-confirmation-actions button:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
 }
 
 .item-select {

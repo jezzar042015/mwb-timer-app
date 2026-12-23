@@ -279,6 +279,8 @@ When the assignment starts, capture the actual start time and calculate its targ
 
 Provide an appropriate way to finish the assignment and proceed to the next one.
 
+The weekly overview should provide a confirmed reset of the selected week's tracking state. Resetting clears starts, targets, completion status, and the active timer without changing the imported schedule or configuration.
+
 The interface should be simple, readable from a distance, and usable on a phone or tablet.
 
 ## 9. Overall Meeting Duration
