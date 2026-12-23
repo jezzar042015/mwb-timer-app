@@ -104,6 +104,21 @@ export const useMeetingStore = defineStore('meeting', {
       this.runtime.isRunning = true
       return actualStartMs
     },
+    finishItem(itemId: string) {
+      if (!this.selectedWeek?.items.some((item) => item.id === itemId)) {
+        throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)
+      }
+      if (this.runtime.actualStartTimes[itemId] === undefined) {
+        throw new Error(`Meeting item "${itemId}" has not been started.`)
+      }
+      if (!this.runtime.completedItemIds.includes(itemId)) {
+        this.runtime.completedItemIds.push(itemId)
+      }
+      if (this.runtime.activeItemId === itemId) {
+        this.runtime.activeItemId = null
+        this.runtime.isRunning = false
+      }
+    },
     updateConfiguration(configuration: MeetingConfiguration) {
       this.configuration = validateMeetingConfiguration(configuration)
       persistConfiguration(this.configuration)

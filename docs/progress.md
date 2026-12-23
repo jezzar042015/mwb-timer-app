@@ -168,6 +168,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 4.3: Define item status
 
+**Status: Completed**
+
 - Mark an item upcoming until it starts or is completed.
 - Mark an item ongoing while the actual clock is before its target end.
 - Mark an item completed after it is finished explicitly or at/after its target end.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateActualTargetEnd,
   calculateMeetingTotals,
+  calculateMeetingItemStatus,
   calculateScheduledTimeline,
   meetingStartTimestamp,
   minutesToSeconds,
@@ -208,5 +209,61 @@ describe('scheduled meeting timeline', () => {
       .toThrow('timestamps must be finite')
     expect(() => calculateActualTargetEnd(10_000, 0, 0))
       .toThrow('positive number of minutes')
+  })
+
+  it('reports upcoming, ongoing, completed, and overtime at the expected boundaries', () => {
+    const emptyRuntime = {
+      isRunning: false,
+      activeItemId: null,
+      actualStartTimes: {},
+      scheduledEndTimes: {},
+      targetEndTimes: {},
+      completedItemIds: [],
+    }
+
+    expect(calculateMeetingItemStatus('item', 100, emptyRuntime, 99))
+      .toBe('upcoming')
+    expect(calculateMeetingItemStatus('item', 100, emptyRuntime, 100))
+      .toBe('completed')
+
+    const startedRuntime = {
+      ...emptyRuntime,
+      isRunning: true,
+      activeItemId: 'item',
+      actualStartTimes: { item: 50 },
+      scheduledEndTimes: { item: 100 },
+      targetEndTimes: { item: 100 },
+    }
+    expect(calculateMeetingItemStatus('item', 100, startedRuntime, 99))
+      .toBe('ongoing')
+    expect(calculateMeetingItemStatus('item', 100, startedRuntime, 100))
+      .toBe('ongoing')
+    expect(calculateMeetingItemStatus('item', 100, startedRuntime, 101))
+      .toBe('overtime')
+
+    expect(calculateMeetingItemStatus('item', 100, {
+      ...startedRuntime,
+      isRunning: false,
+      activeItemId: null,
+    }, 100)).toBe('completed')
+    expect(calculateMeetingItemStatus('item', 100, {
+      ...startedRuntime,
+      completedItemIds: ['item'],
+    }, 90)).toBe('completed')
+  })
+
+  it('rejects invalid status timestamps and missing target timestamps', () => {
+    const runtime = {
+      isRunning: true,
+      activeItemId: 'item',
+      actualStartTimes: { item: 0 },
+      scheduledEndTimes: { item: 100 },
+      targetEndTimes: {},
+      completedItemIds: [],
+    }
+    expect(() => calculateMeetingItemStatus('item', 100, runtime, Number.NaN))
+      .toThrow('timestamps must be finite')
+    expect(() => calculateMeetingItemStatus('item', 100, runtime, 50))
+      .toThrow('missing its target end timestamp')
   })
 })

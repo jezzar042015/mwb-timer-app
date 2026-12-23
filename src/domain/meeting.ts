@@ -11,6 +11,7 @@ export interface MeetingRuntimeState {
   actualStartTimes: Record<string, number>
   scheduledEndTimes: Record<string, number>
   targetEndTimes: Record<string, number>
+  completedItemIds: string[]
 }
 
 export type MeetingItemType =
@@ -83,6 +84,7 @@ export function createInitialMeetingRuntimeState(): MeetingRuntimeState {
     actualStartTimes: {},
     scheduledEndTimes: {},
     targetEndTimes: {},
+    completedItemIds: [],
   }
 }
 

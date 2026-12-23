@@ -1,5 +1,6 @@
 import type {
   MeetingConfiguration,
+  MeetingRuntimeState,
   TimedMeetingCollection,
   TimedMeetingItem,
 } from '../domain/meeting'
@@ -26,6 +27,38 @@ export function calculateActualTargetEnd(
 
   const allottedEndMs = actualStartMs + minutesToSeconds(allottedMinutes) * 1000
   return Math.min(scheduledEndMs, allottedEndMs)
+}
+
+export type MeetingItemStatus = 'upcoming' | 'ongoing' | 'completed' | 'overtime'
+
+export function calculateMeetingItemStatus(
+  itemId: string,
+  scheduledEndMs: number,
+  runtime: MeetingRuntimeState,
+  nowMs: number,
+): MeetingItemStatus {
+  if (!Number.isFinite(scheduledEndMs) || !Number.isFinite(nowMs)) {
+    throw new RangeError('Scheduled end and current timestamps must be finite.')
+  }
+  if (runtime.completedItemIds.includes(itemId)) {
+    return 'completed'
+  }
+
+  const actualStartMs = runtime.actualStartTimes[itemId]
+  if (actualStartMs === undefined) {
+    return nowMs >= scheduledEndMs ? 'completed' : 'upcoming'
+  }
+
+  const targetEndMs = runtime.targetEndTimes[itemId]
+  if (!Number.isFinite(targetEndMs)) {
+    throw new RangeError(`Started item "${itemId}" is missing its target end timestamp.`)
+  }
+
+  const isActive = runtime.isRunning && runtime.activeItemId === itemId
+  if (isActive) {
+    return nowMs > targetEndMs ? 'overtime' : 'ongoing'
+  }
+  return nowMs >= targetEndMs ? 'completed' : 'ongoing'
 }
 
 export interface ScheduledMeetingItem {

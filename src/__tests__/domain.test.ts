@@ -30,6 +30,7 @@ describe('meeting domain', () => {
       actualStartTimes: {},
       scheduledEndTimes: {},
       targetEndTimes: {},
+      completedItemIds: [],
     })
   })
 
@@ -318,5 +319,31 @@ describe('meeting domain', () => {
       throw new Error('Expected imported week to contain a timed item.')
     }
     expect(() => store.startItem(itemId, 1000, Number.NaN)).toThrow('must be finite')
+  })
+
+  it('explicitly finishes a started item and clears its active state', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: 'week-finish-test',
+        title: 'Finish Test Week',
+        gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+    }))
+    const itemId = store.selectedWeek?.items[0].id
+    if (!itemId) {
+      throw new Error('Expected imported week to contain a timed item.')
+    }
+
+    expect(() => store.finishItem(itemId)).toThrow('has not been started')
+    store.startItem(itemId, 1_800_000_100_000, 1_800_000_000_000)
+    store.finishItem(itemId)
+
+    expect(store.runtime.completedItemIds).toContain(itemId)
+    expect(store.runtime.activeItemId).toBeNull()
+    expect(store.runtime.isRunning).toBe(false)
   })
 })

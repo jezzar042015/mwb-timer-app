@@ -10,5 +10,6 @@ export function useMeeting() {
     runtime,
     resetRuntime: store.resetRuntime,
     startItem: store.startItem,
+    finishItem: store.finishItem,
   }
 }
