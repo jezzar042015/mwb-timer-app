@@ -46,4 +46,24 @@ describe('meeting countdown composable', () => {
     expect(wrapper.vm.remainingSeconds).toBeNull()
     wrapper.unmount()
   })
+
+  it('recalculates from the wall clock after a clock jump', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const targetEndMs = ref<number | null>(600_000)
+    const CountdownView = defineComponent({
+      setup() {
+        return useMeetingCountdown(targetEndMs)
+      },
+    })
+    const wrapper = mount(CountdownView)
+
+    expect(wrapper.vm.remainingSeconds).toBe(600)
+    vi.setSystemTime(300_000)
+    vi.advanceTimersByTime(1000)
+    await nextTick()
+    expect(wrapper.vm.remainingSeconds).toBe(299)
+    expect(targetEndMs.value).toBe(600_000)
+    wrapper.unmount()
+  })
 })

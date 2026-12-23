@@ -49,6 +49,9 @@ function selectWeek(event: Event) {
 <template>
   <main class="meeting-app">
     <h1>Midweek Meeting Timer</h1>
+    <p v-if="meetingStore.persistenceError" class="error" role="alert">
+      {{ meetingStore.persistenceError }}
+    </p>
 
     <section aria-labelledby="import-heading">
       <h2 id="import-heading">Import monthly schedule</h2>

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import {
   createTimedMeetingCollection,
@@ -11,9 +11,17 @@ import {
 } from '../domain/meeting'
 import { minutesToSeconds } from '../runtime/meetingRuntime'
 import { useMeetingStore } from '../stores/meetingStore'
-import { MEETING_CONFIGURATION_STORAGE_KEY } from '../stores/meetingStore'
+import {
+  MEETING_CONFIGURATION_STORAGE_KEY,
+  MEETING_PROGRAMS_STORAGE_KEY,
+  MEETING_RUNTIME_STORAGE_KEY,
+} from '../stores/meetingStore'
 
 describe('meeting domain', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
   it('creates independent default configuration and runtime state', () => {
     const configuration = createDefaultMeetingConfiguration('America/New_York')
     const runtime = createInitialMeetingRuntimeState()
@@ -332,6 +340,77 @@ describe('meeting domain', () => {
     setActivePinia(createPinia())
     const restoredStore = useMeetingStore()
     expect(restoredStore.configuration).toEqual(store.configuration)
+  })
+
+  it('restores imported programs and exact runtime timestamps after a reload', () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.updateConfiguration({
+      startTime: '19:00',
+      timezone: 'UTC',
+      songDurationMinutes: 4,
+      prayerDurationMinutes: 3,
+    })
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: '2027-01-04',
+        date: '2027-01-04',
+        title: 'Persistent Week',
+        gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+      songs: [148, 30, 8],
+    }))
+    const item = store.selectedWeek?.items.find(
+      (programItem) => programItem.title === 'Spiritual Gems',
+    )
+    const scheduledItem = store.scheduledTimeline?.find(
+      (entry) => entry.item.id === item?.id,
+    )
+    if (!item || !scheduledItem) {
+      throw new Error('Expected persistent test item to have a scheduled time.')
+    }
+
+    store.startItem(
+      item.id,
+      scheduledItem.scheduledEndMs,
+      scheduledItem.scheduledStartMs + 60_000,
+    )
+    const savedActualStart = store.runtime.actualStartTimes[item.id]
+    const savedScheduledEnd = store.runtime.scheduledEndTimes[item.id]
+    const savedTargetEnd = store.runtime.targetEndTimes[item.id]
+    expect(localStorage.getItem(MEETING_PROGRAMS_STORAGE_KEY)).not.toBeNull()
+    expect(localStorage.getItem(MEETING_RUNTIME_STORAGE_KEY)).not.toBeNull()
+
+    store.updateConfiguration({
+      ...store.configuration,
+      startTime: '20:00',
+    })
+    setActivePinia(createPinia())
+    const restoredStore = useMeetingStore()
+
+    expect(restoredStore.selectedWeek?.title).toBe('Persistent Week')
+    expect(restoredStore.runtime.isRunning).toBe(true)
+    expect(restoredStore.runtime.activeItemId).toBe(item.id)
+    expect(restoredStore.runtime.actualStartTimes[item.id]).toBe(savedActualStart)
+    expect(restoredStore.runtime.scheduledEndTimes[item.id]).toBe(savedScheduledEnd)
+    expect(restoredStore.runtime.targetEndTimes[item.id]).toBe(savedTargetEnd)
+    expect(restoredStore.scheduledTimeline?.find((entry) => entry.item.id === item.id)
+      ?.scheduledEndMs).not.toBe(savedScheduledEnd)
+    expect(restoredStore.persistenceError).toBeNull()
+  })
+
+  it('starts with safe runtime defaults and reports malformed saved data', () => {
+    localStorage.setItem(MEETING_RUNTIME_STORAGE_KEY, '{invalid json')
+    setActivePinia(createPinia())
+
+    const store = useMeetingStore()
+
+    expect(store.runtime).toEqual(createInitialMeetingRuntimeState())
+    expect(store.selectedWeekId).toBeNull()
+    expect(store.persistenceError).toContain('Could not read saved app data')
   })
 
   it('captures an item start once and retains it across store consumers', () => {

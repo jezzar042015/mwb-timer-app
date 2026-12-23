@@ -15,33 +15,209 @@ import {
   restoreMeetingConfiguration,
   validateMeetingConfiguration,
 } from '../domain/meeting'
-import { parseMonthlyScheduleJson } from '../domain/scheduleImport'
+import { parseMonthlySchedule, parseMonthlyScheduleJson } from '../domain/scheduleImport'
 
 export const MEETING_CONFIGURATION_STORAGE_KEY = 'mwb-timer.meeting-configuration'
+export const MEETING_PROGRAMS_STORAGE_KEY = 'mwb-timer.imported-programs'
+export const MEETING_RUNTIME_STORAGE_KEY = 'mwb-timer.runtime-state'
 
-function readStoredConfiguration(): unknown {
-  if (typeof localStorage === 'undefined') {
-    return undefined
-  }
+interface StoredRead {
+  value: unknown
+  error: string | null
+}
+
+function readStoredJson(key: string): StoredRead {
   try {
-    const stored = localStorage.getItem(MEETING_CONFIGURATION_STORAGE_KEY)
-    return stored === null ? undefined : JSON.parse(stored)
-  } catch {
-    return undefined
+    if (typeof localStorage === 'undefined') {
+      return { value: undefined, error: null }
+    }
+    const stored = localStorage.getItem(key)
+    return {
+      value: stored === null ? undefined : JSON.parse(stored),
+      error: null,
+    }
+  } catch (error) {
+    return {
+      value: undefined,
+      error: `Could not read saved app data: ${errorMessage(error)}`,
+    }
   }
 }
 
-function persistConfiguration(configuration: MeetingConfiguration): void {
-  if (typeof localStorage === 'undefined') {
-    return
-  }
+function writeStoredJson(key: string, value: unknown): string | null {
   try {
-    localStorage.setItem(
-      MEETING_CONFIGURATION_STORAGE_KEY,
-      JSON.stringify(configuration),
-    )
+    if (typeof localStorage === 'undefined') {
+      return null
+    }
+    localStorage.setItem(key, JSON.stringify(value))
+    return null
   } catch {
-    // Storage may be unavailable in private or restricted browser contexts.
+    return `Could not save app data to local storage for key "${key}".`
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unknown storage error.'
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isNumberMap(value: unknown): value is Record<string, number> {
+  return isRecord(value) && Object.values(value).every(
+    (entry) => typeof entry === 'number' && Number.isFinite(entry),
+  )
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+}
+
+function restoreImportedSchedules(
+  value: unknown,
+  configuration: MeetingConfiguration,
+): MonthlyMeetingSchedule[] {
+  if (value === undefined) {
+    return []
+  }
+  if (!Array.isArray(value)) {
+    throw new TypeError('Saved imported programs must be an array.')
+  }
+  return value.map((schedule) => parseMonthlySchedule(schedule, configuration))
+}
+
+function restoreRuntimeSnapshot(
+  value: unknown,
+  importedSchedules: MonthlyMeetingSchedule[],
+): { selectedWeekId: string | null; runtime: MeetingRuntimeState } {
+  if (value === undefined) {
+    return {
+      selectedWeekId: null,
+      runtime: createInitialMeetingRuntimeState(),
+    }
+  }
+  if (!isRecord(value) || !isRecord(value.runtime)) {
+    throw new TypeError('Saved runtime state has an invalid shape.')
+  }
+
+  const { runtime } = value
+  const actualStartTimes = runtime.actualStartTimes
+  const scheduledEndTimes = runtime.scheduledEndTimes
+  const targetEndTimes = runtime.targetEndTimes
+  const completedItemIds = runtime.completedItemIds
+  if (
+    typeof runtime.isRunning !== 'boolean'
+    || !(typeof runtime.activeItemId === 'string' || runtime.activeItemId === null)
+    || !isNumberMap(actualStartTimes)
+    || !isNumberMap(scheduledEndTimes)
+    || !isNumberMap(targetEndTimes)
+    || !isStringArray(completedItemIds)
+  ) {
+    throw new TypeError('Saved runtime state contains invalid item timing data.')
+  }
+
+  const selectedWeekId =
+    typeof value.selectedWeekId === 'string' ? value.selectedWeekId : null
+  if (value.selectedWeekId !== null && typeof value.selectedWeekId !== 'string') {
+    throw new TypeError('Saved selected week identifier is invalid.')
+  }
+  const selectedWeek = importedSchedules
+    .flatMap((schedule) => schedule.weeks)
+    .find((week) => week.id === selectedWeekId)
+  const itemIds = new Set(selectedWeek?.items.map((item) => item.id) ?? [])
+  const startedItemIds = Object.keys(actualStartTimes).sort()
+  const scheduledEndItemIds = Object.keys(scheduledEndTimes).sort()
+  const targetEndItemIds = Object.keys(targetEndTimes).sort()
+
+  if (
+    (selectedWeekId !== null && !selectedWeek)
+    || startedItemIds.some((itemId) => !itemIds.has(itemId))
+    || completedItemIds.some((itemId) => !itemIds.has(itemId))
+    || startedItemIds.join('\0') !== scheduledEndItemIds.join('\0')
+    || startedItemIds.join('\0') !== targetEndItemIds.join('\0')
+    || new Set(completedItemIds).size !== completedItemIds.length
+    || completedItemIds.some((itemId) => actualStartTimes[itemId] === undefined)
+  ) {
+    throw new TypeError('Saved runtime state does not match the selected program.')
+  }
+
+  for (const itemId of startedItemIds) {
+    if (targetEndTimes[itemId] > scheduledEndTimes[itemId]) {
+      throw new TypeError(`Saved target end for "${itemId}" exceeds its scheduled end.`)
+    }
+  }
+  if (
+    runtime.activeItemId !== null
+    && (
+      !itemIds.has(runtime.activeItemId)
+      || completedItemIds.includes(runtime.activeItemId)
+    )
+  ) {
+    throw new TypeError('Saved active item is not in the selected program.')
+  }
+  if (
+    runtime.isRunning
+    && (
+      runtime.activeItemId === null
+      || actualStartTimes[runtime.activeItemId] === undefined
+      || completedItemIds.includes(runtime.activeItemId)
+    )
+  ) {
+    throw new TypeError('Saved active runtime state is inconsistent.')
+  }
+
+  return {
+    selectedWeekId,
+    runtime: {
+      isRunning: runtime.isRunning,
+      activeItemId: runtime.activeItemId,
+      actualStartTimes: { ...actualStartTimes },
+      scheduledEndTimes: { ...scheduledEndTimes },
+      targetEndTimes: { ...targetEndTimes },
+      completedItemIds: [...completedItemIds],
+    },
+  }
+}
+
+function initialMeetingStoreState() {
+  const configRead = readStoredJson(MEETING_CONFIGURATION_STORAGE_KEY)
+  const configuration = restoreMeetingConfiguration(configRead.value, deviceTimezone())
+  const programsRead = readStoredJson(MEETING_PROGRAMS_STORAGE_KEY)
+  const errors = [configRead.error, programsRead.error].filter(
+    (message): message is string => message !== null,
+  )
+
+  let importedSchedules: MonthlyMeetingSchedule[] = []
+  try {
+    importedSchedules = restoreImportedSchedules(programsRead.value, configuration)
+  } catch (error) {
+    errors.push(`Saved programs could not be restored: ${errorMessage(error)}`)
+  }
+
+  const runtimeRead = readStoredJson(MEETING_RUNTIME_STORAGE_KEY)
+  if (runtimeRead.error) {
+    errors.push(runtimeRead.error)
+  }
+
+  let selectedWeekId: string | null = null
+  let runtime = createInitialMeetingRuntimeState()
+  if (errors.length === 0) {
+    try {
+      const restored = restoreRuntimeSnapshot(runtimeRead.value, importedSchedules)
+      selectedWeekId = restored.selectedWeekId
+      runtime = restored.runtime
+    } catch (error) {
+      errors.push(`Saved runtime state could not be restored: ${errorMessage(error)}`)
+    }
+  }
+
+  return {
+    configuration,
+    runtime,
+    importedSchedules,
+    selectedWeekId,
+    persistenceError: errors.length ? errors.join(' ') : null,
   }
 }
 
@@ -71,12 +247,8 @@ export const useMeetingStore = defineStore('meeting', {
     runtime: MeetingRuntimeState
     importedSchedules: MonthlyMeetingSchedule[]
     selectedWeekId: string | null
-  } => ({
-    configuration: restoreMeetingConfiguration(readStoredConfiguration(), deviceTimezone()),
-    runtime: createInitialMeetingRuntimeState(),
-    importedSchedules: [],
-    selectedWeekId: null,
-  }),
+    persistenceError: string | null
+  } => initialMeetingStoreState(),
   getters: {
     selectedWeek(state) {
       const week = state.importedSchedules
@@ -126,6 +298,10 @@ export const useMeetingStore = defineStore('meeting', {
   actions: {
     resetRuntime() {
       this.runtime = createInitialMeetingRuntimeState()
+      this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+        selectedWeekId: this.selectedWeekId,
+        runtime: this.runtime,
+      })
     },
     startItem(
       itemId: string,
@@ -160,6 +336,10 @@ export const useMeetingStore = defineStore('meeting', {
       this.runtime.targetEndTimes[itemId] = targetEndMs
       this.runtime.activeItemId = itemId
       this.runtime.isRunning = true
+      this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+        selectedWeekId: this.selectedWeekId,
+        runtime: this.runtime,
+      })
       return actualStartMs
     },
     finishItem(itemId: string) {
@@ -176,6 +356,10 @@ export const useMeetingStore = defineStore('meeting', {
         this.runtime.activeItemId = null
         this.runtime.isRunning = false
       }
+      this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+        selectedWeekId: this.selectedWeekId,
+        runtime: this.runtime,
+      })
     },
     proceedToNextItem(itemId: string): string | null {
       const week = this.selectedWeek
@@ -190,6 +374,10 @@ export const useMeetingStore = defineStore('meeting', {
       const nextItemId = week.items[currentIndex + 1]?.id ?? null
       this.runtime.activeItemId = nextItemId
       this.runtime.isRunning = false
+      this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+        selectedWeekId: this.selectedWeekId,
+        runtime: this.runtime,
+      })
       return nextItemId
     },
     finishAndAdvance(): string | null {
@@ -203,7 +391,10 @@ export const useMeetingStore = defineStore('meeting', {
     },
     updateConfiguration(configuration: MeetingConfiguration) {
       this.configuration = validateMeetingConfiguration(configuration)
-      persistConfiguration(this.configuration)
+      this.persistenceError = writeStoredJson(
+        MEETING_CONFIGURATION_STORAGE_KEY,
+        this.configuration,
+      )
     },
     importScheduleJson(jsonText: string) {
       const schedule = parseMonthlyScheduleJson(jsonText, this.configuration)
@@ -216,7 +407,15 @@ export const useMeetingStore = defineStore('meeting', {
         this.importedSchedules.push(schedule)
       }
       this.selectedWeekId = schedule.weeks[0].id
+      const programsError = writeStoredJson(
+        MEETING_PROGRAMS_STORAGE_KEY,
+        this.importedSchedules.map((item) => item.metadata),
+      )
       this.resetRuntime()
+      const runtimeError = this.persistenceError
+      this.persistenceError = [programsError, runtimeError]
+        .filter((message): message is string => message !== null)
+        .join(' ') || null
       return schedule
     },
     selectWeek(weekId: string) {

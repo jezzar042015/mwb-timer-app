@@ -328,11 +328,15 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 9.1: Add edge-case handling
 
+**Status: Completed**
+
 - Handle zero, negative, missing, or excessive durations safely.
 - Prevent target end times from moving later than the scheduled end.
 - Handle early start values correctly.
 - Handle clock changes or device sleep/restart as gracefully as practical.
 - Preserve runtime state in local storage if the app is closed or refreshed.
+- Restore imported programs, selected week, and runtime timestamps on reload.
+- Surface local-storage read/write and restore errors in the app.
 
 **Verification**
 
@@ -340,6 +344,8 @@ This plan turns the project specification into small implementation phases. Vite
 - Vitest verifies exact formula boundaries.
 - Vitest verifies persisted runtime state is restored without recalculating target ends.
 - Vitest verifies state across page reload and app remount.
+- Vitest verifies countdowns recalculate from the wall clock after a clock jump.
+- Production build and full Vitest suite pass.
 
 ### Step 9.2: Verify timezone and device behavior
 

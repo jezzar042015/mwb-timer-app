@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import App from '../App.vue'
 import { useMeetingStore } from '../stores/meetingStore'
 
 describe('app item navigation', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
   it('opens an item runtime view, shows the next item, and returns to overview', async () => {
     setActivePinia(createPinia())
     const store = useMeetingStore()
