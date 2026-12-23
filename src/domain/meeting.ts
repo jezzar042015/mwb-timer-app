@@ -175,6 +175,9 @@ export function validateMeetingConfiguration(
   if (typeof candidate.timezone !== 'string' || !candidate.timezone.trim()) {
     throw new TypeError('Meeting timezone must be a non-empty string.')
   }
+  if (!isValidTimezone(candidate.timezone)) {
+    throw new RangeError(`Meeting timezone "${candidate.timezone}" is not valid.`)
+  }
   if (
     typeof candidate.songDurationMinutes !== 'number'
     || !Number.isFinite(candidate.songDurationMinutes)
@@ -191,6 +194,18 @@ export function validateMeetingConfiguration(
   }
 
   return configuration as MeetingConfiguration
+}
+
+function isValidTimezone(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0)
+    return true
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return false
+    }
+    throw error
+  }
 }
 
 export function restoreMeetingConfiguration(
@@ -211,7 +226,11 @@ export function restoreMeetingConfiguration(
   ) {
     restored.startTime = candidate.startTime
   }
-  if (typeof candidate.timezone === 'string' && candidate.timezone.trim()) {
+  if (
+    typeof candidate.timezone === 'string'
+    && candidate.timezone.trim()
+    && isValidTimezone(candidate.timezone)
+  ) {
     restored.timezone = candidate.timezone
   }
   if (

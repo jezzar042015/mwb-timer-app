@@ -146,6 +146,12 @@ describe('meeting domain', () => {
       songDurationMinutes: 4,
       prayerDurationMinutes: 3,
     })).toThrow('HH:MM')
+    expect(() => validateMeetingConfiguration({
+      startTime: '19:00',
+      timezone: 'not/a-timezone',
+      songDurationMinutes: 4,
+      prayerDurationMinutes: 3,
+    })).toThrow('is not valid')
   })
 
   it('keeps imported weeks independently selectable without changing configuration', () => {
@@ -302,7 +308,7 @@ describe('meeting domain', () => {
       }],
       songs: [148, 30, 8],
     }))
-    const originalItems = store.selectedWeek?.items.map((item) => ({
+    const originalItems = store.importedSchedules[0].weeks[0].items.map((item) => ({
       id: item.id,
       allottedMinutes: item.allottedMinutes,
     }))
@@ -318,7 +324,7 @@ describe('meeting domain', () => {
     expect(JSON.parse(
       localStorage.getItem(MEETING_CONFIGURATION_STORAGE_KEY) ?? '{}',
     )).toEqual(store.configuration)
-    expect(store.selectedWeek?.items.map((item) => ({
+    expect(store.importedSchedules[0].weeks[0].items.map((item) => ({
       id: item.id,
       allottedMinutes: item.allottedMinutes,
     }))).toEqual(originalItems)

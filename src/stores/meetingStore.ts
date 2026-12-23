@@ -79,9 +79,28 @@ export const useMeetingStore = defineStore('meeting', {
   }),
   getters: {
     selectedWeek(state) {
-      return state.importedSchedules
+      const week = state.importedSchedules
         .flatMap((schedule) => schedule.weeks)
         .find((week) => week.id === state.selectedWeekId) ?? null
+      if (!week) {
+        return null
+      }
+
+      return {
+        ...week,
+        items: week.items.map((item) => {
+          if (item.metadata?.configuredDuration !== true) {
+            return item
+          }
+          if (item.type === 'song') {
+            return { ...item, allottedMinutes: state.configuration.songDurationMinutes }
+          }
+          if (item.type === 'prayer') {
+            return { ...item, allottedMinutes: state.configuration.prayerDurationMinutes }
+          }
+          return item
+        }),
+      }
     },
     scheduledTimeline(): ScheduledMeetingItem[] | null {
       const week = this.selectedWeek

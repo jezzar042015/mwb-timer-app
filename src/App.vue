@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMeetingStore } from './stores/meetingStore'
 import { ScheduleImportError } from './domain/scheduleImport'
+import MeetingConfigurationView from './components/MeetingConfigurationView.vue'
 import MeetingRuntimeView from './components/MeetingRuntimeView.vue'
 import WeeklyOverview from './components/WeeklyOverview.vue'
 
@@ -13,9 +14,7 @@ const allWeeks = computed(() =>
     schedule.weeks.map((week) => ({ schedule, week })),
   ),
 )
-const selectedWeek = computed(() =>
-  allWeeks.value.find(({ week }) => week.id === meetingStore.selectedWeekId)?.week,
-)
+const selectedWeek = computed(() => meetingStore.selectedWeek)
 const runtimeItem = computed(() =>
   selectedWeek.value?.items.find((item) => item.id === runtimeItemId.value),
 )
@@ -71,6 +70,8 @@ function selectWeek(event: Event) {
         </option>
       </select>
     </section>
+
+    <MeetingConfigurationView />
 
     <MeetingRuntimeView
       v-if="selectedWeek && runtimeItem"
