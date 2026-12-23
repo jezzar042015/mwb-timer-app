@@ -35,4 +35,95 @@ describe('app item navigation', () => {
       .toBe('This is the final item in the program.')
     wrapper.unmount()
   })
+
+  it('switches weeks without leaking runtime state or fixing item counts', async () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.importScheduleJson(JSON.stringify({
+      month: 'January',
+      songs: [148, 30, 8],
+      weeks: [
+        {
+          id: '2027-01-04',
+          date: '2027-01-04',
+          title: 'Short Week',
+          gems: [{ id: 'g1', title: 'One Assignment', time: 8 }],
+          ministry: [],
+          living: [],
+        },
+        {
+          id: '2027-01-11',
+          date: '2027-01-11',
+          title: 'Long Week',
+          gems: [
+            { id: 'g2', title: 'Assignment One', time: 7 },
+            { id: 'g3', title: 'Assignment Two', time: 6 },
+          ],
+          ministry: [{ id: 'm1', title: 'Initial Call', time: 3 }],
+          living: [{ id: 'l1', title: 'Local Needs', time: 12 }],
+        },
+      ],
+    }))
+    const firstWeek = store.selectedWeek
+    const firstTimedItem = firstWeek?.items.find((item) => item.title === 'One Assignment')
+    const firstSchedule = store.scheduledTimeline?.find(
+      (entry) => entry.item.id === firstTimedItem?.id,
+    )
+    if (!firstWeek || !firstTimedItem || !firstSchedule) {
+      throw new Error('Expected first imported week to have a scheduled item.')
+    }
+
+    store.startItem(
+      firstTimedItem.id,
+      firstSchedule.scheduledEndMs,
+      firstSchedule.scheduledStartMs,
+    )
+    const wrapper = mount(App)
+    await wrapper.get(`button[aria-label="Open runtime view for ${firstTimedItem.title}"]`)
+      .trigger('click')
+    expect(wrapper.find('.runtime-view').exists()).toBe(true)
+
+    await wrapper.get('select').setValue('2027-01-11')
+
+    expect(wrapper.find('.runtime-view').exists()).toBe(false)
+    expect(wrapper.get('.weekly-overview h2').text()).toBe('Long Week')
+    expect(store.runtime.actualStartTimes).toEqual({})
+    expect(store.runtime.targetEndTimes).toEqual({})
+    expect(store.runtime.completedItemIds).toEqual([])
+    expect(store.selectedWeek?.items.filter((item) => item.type === 'assignment'))
+      .toHaveLength(4)
+    expect(store.importedSchedules[0].weeks[1].items
+      .find((item) => item.title === 'Assignment One')?.allottedMinutes).toBe(7)
+    expect(wrapper.findAll('.overview-item strong').map((item) => item.text()))
+      .toContain('Assignment Two')
+    wrapper.unmount()
+  })
+
+  it('shows actionable validation errors for an invalid imported part', async () => {
+    setActivePinia(createPinia())
+    const wrapper = mount(App)
+    const file = new File([], 'invalid-schedule.json', { type: 'application/json' })
+    Object.defineProperty(file, 'text', {
+      value: async () => JSON.stringify({
+        weeks: [{
+          id: 'week-1',
+          gems: [{ id: 'g1', time: 5 }],
+          ministry: [],
+          living: [],
+        }],
+      }),
+    })
+    const fileInput = wrapper.get('input[type="file"]')
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [file],
+    })
+
+    await fileInput.trigger('change')
+
+    expect(wrapper.get('[role="alert"]').text())
+      .toContain('needs a "title" or "reference"')
+    expect(useMeetingStore().importedSchedules).toHaveLength(0)
+    wrapper.unmount()
+  })
 })

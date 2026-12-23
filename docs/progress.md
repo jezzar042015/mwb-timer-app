@@ -311,6 +311,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 8.2: Add weekly program management
 
+**Status: Completed**
+
 - Load or prepare a selected week's program.
 - Support variable assignment counts and sections.
 - Preserve official allotted durations.

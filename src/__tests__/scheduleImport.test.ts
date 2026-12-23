@@ -65,18 +65,31 @@ describe('monthly schedule import', () => {
   })
 
   it('reports missing timed durations and malformed JSON shape clearly', () => {
-    expect(() => parseMonthlySchedule({
+    const missingDuration = () => parseMonthlySchedule({
       weeks: [{
         id: 'week-1',
         gems: [{ id: 'g1', title: 'Treasures' }],
         ministry: [],
         living: [],
       }],
-    }, configuration)).toThrow(ScheduleImportError)
+    }, configuration)
+    expect(missingDuration).toThrow(ScheduleImportError)
+    expect(missingDuration).toThrow('is missing a timed "time" duration')
 
     expect(() => parseMonthlySchedule({}, configuration)).toThrow(
       'must include a "weeks" array',
     )
+  })
+
+  it('reports a timed part that is missing both title and reference', () => {
+    expect(() => parseMonthlySchedule({
+      weeks: [{
+        id: 'week-1',
+        gems: [{ id: 'g1', time: 5 }],
+        ministry: [],
+        living: [],
+      }],
+    }, configuration)).toThrow('needs a "title" or "reference"')
   })
 
   it('supports month-object weeks and named song numbers', () => {
