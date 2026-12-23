@@ -8,6 +8,7 @@ import {
 } from '../runtime/meetingRuntime'
 import { useMeetingCountdown } from '../composables/useMeetingCountdown'
 import { useMeetingStore } from '../stores/meetingStore'
+import { formatMeetingTime } from '../domain/timeFormat'
 
 const props = defineProps<{
   week: WeeklyMeetingProgram
@@ -98,12 +99,7 @@ function proceedToNextItem() {
 }
 
 function formatTime(timestamp: number): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: meetingStore.configuration.timezone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(timestamp))
+  return formatMeetingTime(timestamp, meetingStore.configuration.timezone)
 }
 
 function formatCountdown(seconds: number | null): string {

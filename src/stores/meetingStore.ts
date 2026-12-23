@@ -90,10 +90,11 @@ function restoreImportedSchedules(
 function restoreRuntimeSnapshot(
   value: unknown,
   importedSchedules: MonthlyMeetingSchedule[],
+  configuration: MeetingConfiguration,
 ): { selectedWeekId: string | null; runtime: MeetingRuntimeState } {
   if (value === undefined) {
     return {
-      selectedWeekId: null,
+      selectedWeekId: importedSchedules[0]?.weeks[0]?.id ?? null,
       runtime: createInitialMeetingRuntimeState(),
     }
   }
@@ -118,7 +119,9 @@ function restoreRuntimeSnapshot(
   }
 
   const selectedWeekId =
-    typeof value.selectedWeekId === 'string' ? value.selectedWeekId : null
+    typeof value.selectedWeekId === 'string'
+      ? value.selectedWeekId
+      : importedSchedules[0]?.weeks[0]?.id ?? null
   if (value.selectedWeekId !== null && typeof value.selectedWeekId !== 'string') {
     throw new TypeError('Saved selected week identifier is invalid.')
   }
@@ -167,14 +170,52 @@ function restoreRuntimeSnapshot(
     throw new TypeError('Saved active runtime state is inconsistent.')
   }
 
+  const restoredScheduledEndTimes = { ...scheduledEndTimes }
+  const restoredTargetEndTimes = { ...targetEndTimes }
+  if (selectedWeek) {
+    const meetingDate = meetingDateForWeek(selectedWeek, configuration.timezone)
+    if (meetingDate) {
+      const currentTimeline = calculateScheduledTimeline(
+        selectedWeek.items,
+        configuration,
+        meetingDate,
+      )
+      const timelineById = new Map(
+        currentTimeline.map((entry) => [entry.item.id, entry]),
+      )
+      for (const itemId of startedItemIds) {
+        const actualStartMs = actualStartTimes[itemId]
+        const savedScheduledDate = dateInTimezone(
+          scheduledEndTimes[itemId],
+          configuration.timezone,
+        )
+        if (
+          dateInTimezone(actualStartMs, configuration.timezone) === meetingDate
+          && savedScheduledDate !== meetingDate
+        ) {
+          const currentItemSchedule = timelineById.get(itemId)
+          const item = selectedWeek.items.find((programItem) => programItem.id === itemId)
+          if (currentItemSchedule && item) {
+            restoredScheduledEndTimes[itemId] = currentItemSchedule.scheduledEndMs
+            restoredTargetEndTimes[itemId] = calculateActualTargetEnd(
+              currentItemSchedule.scheduledEndMs,
+              actualStartMs,
+              item.allottedMinutes,
+            )
+          }
+        }
+      }
+    }
+  }
+
   return {
     selectedWeekId,
     runtime: {
       isRunning: runtime.isRunning,
       activeItemId: runtime.activeItemId,
       actualStartTimes: { ...actualStartTimes },
-      scheduledEndTimes: { ...scheduledEndTimes },
-      targetEndTimes: { ...targetEndTimes },
+      scheduledEndTimes: restoredScheduledEndTimes,
+      targetEndTimes: restoredTargetEndTimes,
       completedItemIds: [...completedItemIds],
     },
   }
@@ -200,11 +241,15 @@ function initialMeetingStoreState() {
     errors.push(runtimeRead.error)
   }
 
-  let selectedWeekId: string | null = null
+  let selectedWeekId: string | null = importedSchedules[0]?.weeks[0]?.id ?? null
   let runtime = createInitialMeetingRuntimeState()
   if (errors.length === 0) {
     try {
-      const restored = restoreRuntimeSnapshot(runtimeRead.value, importedSchedules)
+      const restored = restoreRuntimeSnapshot(
+        runtimeRead.value,
+        importedSchedules,
+        configuration,
+      )
       selectedWeekId = restored.selectedWeekId
       runtime = restored.runtime
     } catch (error) {
@@ -229,10 +274,39 @@ function deviceTimezone(): string {
   }
 }
 
-function meetingDateForWeek(week: WeeklyMeetingProgram): string | null {
+function dateInTimezone(timestamp: number, timezone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(timestamp))
+  const values: Record<string, string> = {}
+  for (const part of parts) {
+    if (part.type !== 'literal') {
+      values[part.type] = part.value
+    }
+  }
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+function currentDateInTimezone(timezone: string): string {
+  return dateInTimezone(Date.now(), timezone)
+}
+
+function meetingDateForWeek(
+  week: WeeklyMeetingProgram,
+  timezone: string,
+): string | null {
   const date = week.date ?? week.id
   const match = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(date)
   if (match) {
+    const weekStart = Date.parse(`${match[1]}T00:00:00.000Z`)
+    const today = currentDateInTimezone(timezone)
+    const todayTimestamp = Date.parse(`${today}T00:00:00.000Z`)
+    if (todayTimestamp >= weekStart && todayTimestamp < weekStart + 7 * 24 * 60 * 60 * 1000) {
+      return today
+    }
     return match[1]
   }
   if (week.date) {
@@ -279,7 +353,7 @@ export const useMeetingStore = defineStore('meeting', {
       if (!week) {
         return null
       }
-      const meetingDate = meetingDateForWeek(week)
+      const meetingDate = meetingDateForWeek(week, this.configuration.timezone)
       return meetingDate
         ? calculateScheduledTimeline(week.items, this.configuration, meetingDate)
         : null
@@ -289,7 +363,7 @@ export const useMeetingStore = defineStore('meeting', {
       if (!week) {
         return null
       }
-      const meetingDate = meetingDateForWeek(week)
+      const meetingDate = meetingDateForWeek(week, this.configuration.timezone)
       return meetingDate
         ? calculateMeetingTotals(week.items, this.configuration, meetingDate)
         : null

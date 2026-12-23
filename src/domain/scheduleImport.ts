@@ -79,7 +79,7 @@ function inferAccessory(record: Record<string, unknown>): boolean {
   if (record.accessory === true || record.timed === false) {
     return true
   }
-  const kind = firstString(record, ['type', 'kind', 'category', 'role'])
+  const kind = firstString(record, ['type', 'kind', 'category', 'role', 'class'])
   return kind ? /reader|accessory|label|metadata/i.test(kind) : false
 }
 
@@ -142,7 +142,10 @@ function parseTimedPart(
   }
 
   const sourceId = firstString(record, ['id', 'partId', 'part_id', 'sourceId'])
-  const assignmentNumber = firstNumber(record, ['number', 'assignmentNumber', 'assignment_number'])
+  const titleNumber = /^(\d+)\.\s/.exec(title)?.[1]
+  const assignmentNumber =
+    firstNumber(record, ['number', 'assignmentNumber', 'assignment_number']) ??
+    (titleNumber === undefined ? undefined : Number(titleNumber))
 
   return {
     id: sourceId ? `${weekId}:${sourceId}` : itemId(weekId, sectionKey, sourceIndex),
@@ -153,7 +156,11 @@ function parseTimedPart(
     allottedMinutes: duration,
     assignmentNumber: assignmentNumber === undefined ? undefined : Math.trunc(assignmentNumber),
     reference,
-    role: firstString(record, ['role', 'assignment']),
+    role:
+      firstString(record, ['role', 'assignment']) ??
+      (Array.isArray(record.roles)
+        ? record.roles.filter((role): role is string => typeof role === 'string').join(', ')
+        : undefined),
     bibleReading: firstString(record, ['bibleReading', 'bible_reading', 'reading']),
     songNumber: songNumber(record.song ?? record.songNumber),
     order,
@@ -165,7 +172,8 @@ function readSection(
   week: Record<string, unknown>,
   key: 'gems' | 'ministry' | 'living',
 ): unknown[] {
-  const value = week[key]
+  const parts = isRecord(week.parts) ? week.parts : week
+  const value = parts[key]
   if (value === undefined) {
     return []
   }
@@ -257,6 +265,20 @@ function createTimedPrayer(
   }
 }
 
+function addWeeksToDate(date: string, weekOffset: number): string | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) {
+    return undefined
+  }
+  const timestamp = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  const parsedDate = new Date(timestamp)
+  if (parsedDate.toISOString().slice(0, 10) !== date) {
+    return undefined
+  }
+  parsedDate.setUTCDate(parsedDate.getUTCDate() + weekOffset * 7)
+  return parsedDate.toISOString().slice(0, 10)
+}
+
 export function parseMonthlySchedule(
   input: unknown,
   configuration: Pick<MeetingConfiguration, 'songDurationMinutes' | 'prayerDurationMinutes'>,
@@ -269,10 +291,20 @@ export function parseMonthlySchedule(
   }
 
   const monthRecord = isRecord(input.month) ? input.month : undefined
+  const display = firstString(input, ['display'])
+  const displayMonth = display?.match(/^([A-Za-z]+)\s+(\d{4})$/)
+  const period = firstString(input, ['period'])
+  const periodMatch = period?.match(/^(\d{4})(\d{2})$/)
   const monthValue =
     firstString(input, ['monthName', 'month']) ??
-    firstString(monthRecord ?? {}, ['name', 'title', 'month'])
-  const year = firstNumber(input, ['year']) ?? firstNumber(monthRecord ?? {}, ['year'])
+    firstString(monthRecord ?? {}, ['name', 'title', 'month']) ??
+    displayMonth?.[1]
+  const year =
+    firstNumber(input, ['year']) ??
+    firstNumber(monthRecord ?? {}, ['year']) ??
+    (periodMatch ? Number(periodMatch[1]) : undefined) ??
+    (displayMonth ? Number(displayMonth[2]) : undefined)
+  const firstMonday = firstString(input, ['firstMonday'])
 
   let weeksValue: unknown = input.weeks
   if (weeksValue === undefined && Array.isArray(input.schedule)) {
@@ -299,7 +331,20 @@ export function parseMonthlySchedule(
       firstString(weekValue, ['title', 'name', 'week']) ??
       firstString(weekValue, ['date']) ??
       `Week ${weekIndex + 1}`
-    const date = firstString(weekValue, ['date', 'weekDate', 'week_date'])
+    const sourceDate = firstString(weekValue, ['date', 'weekDate', 'week_date'])
+    const date =
+      (sourceDate && /^\d{4}-\d{2}-\d{2}$/.test(sourceDate)
+        ? sourceDate
+        : undefined) ??
+      (firstMonday
+        ? addWeeksToDate(
+            firstMonday,
+            Math.max(
+              0,
+              (firstNumber(weekValue, ['order']) ?? weekIndex + 1) - 1,
+            ),
+          )
+        : undefined)
 
     const items: TimedMeetingItem[] = []
     let order = 0
@@ -315,6 +360,13 @@ export function parseMonthlySchedule(
       for (const [sectionIndex, record] of records.entries()) {
         const parsed = parseTimedPart(record, id, sectionKey, sectionIndex, order)
         if (parsed) {
+          if (
+            sectionKey === 'gems'
+            && /bible reading/i.test(parsed.title)
+            && !parsed.bibleReading
+          ) {
+            parsed.bibleReading = firstString(weekValue, ['bibleReading', 'bible_reading'])
+          }
           items.push(parsed)
           order++
         }
@@ -349,6 +401,7 @@ export function parseMonthlySchedule(
   return {
     id:
       firstString(input, ['id', 'monthId', 'month_id']) ??
+      period ??
       ([monthValue, year].filter(Boolean).join('-') || 'monthly-schedule'),
     title: title || 'Imported Monthly Schedule',
     month: monthValue,

@@ -258,6 +258,100 @@ describe('meeting domain', () => {
       ?.allottedMinutes).toBe(7)
   })
 
+  it('uses today within the selected week so an early start is not already overtime', () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    const now = vi.spyOn(Date, 'now').mockReturnValue(
+      Date.parse('2026-12-23T08:09:00.000Z'),
+    )
+    try {
+      const store = useMeetingStore()
+      store.updateConfiguration({
+        startTime: '16:10',
+        timezone: 'Asia/Singapore',
+        songDurationMinutes: 4,
+        prayerDurationMinutes: 2,
+      })
+      store.importScheduleJson(JSON.stringify({
+        period: '202612',
+        firstMonday: '2026-12-07',
+        weeks: [{
+          order: 3,
+          id: '202612.3',
+          week: 'DECEMBER 21-27',
+          parts: { gems: [], ministry: [], living: [] },
+        }],
+      }))
+
+      const scheduledItem = store.scheduledTimeline?.[0]
+      if (!scheduledItem) {
+        throw new Error('Expected the current meeting week to have a schedule.')
+      }
+
+      expect(scheduledItem.scheduledStartMs)
+        .toBe(Date.parse('2026-12-23T08:10:00.000Z'))
+      store.startItem(scheduledItem.item.id, scheduledItem.scheduledEndMs, Date.now())
+      expect(store.runtime.targetEndTimes[scheduledItem.item.id])
+        .toBe(Date.parse('2026-12-23T08:13:00.000Z'))
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('repairs a saved countdown anchored to the wrong day of the selected week', () => {
+    localStorage.clear()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(
+      Date.parse('2026-12-23T08:10:00.000Z'),
+    )
+    try {
+      setActivePinia(createPinia())
+      const store = useMeetingStore()
+      store.updateConfiguration({
+        startTime: '16:10',
+        timezone: 'Asia/Singapore',
+        songDurationMinutes: 4,
+        prayerDurationMinutes: 2,
+      })
+      store.importScheduleJson(JSON.stringify({
+        period: '202612',
+        firstMonday: '2026-12-07',
+        weeks: [{
+          order: 3,
+          id: '202612.3',
+          week: 'DECEMBER 21-27',
+          parts: { gems: [], ministry: [], living: [] },
+        }],
+      }))
+      const itemId = store.selectedWeek?.items[0].id
+      if (!itemId) {
+        throw new Error('Expected the selected week to contain an opening item.')
+      }
+
+      localStorage.setItem(MEETING_RUNTIME_STORAGE_KEY, JSON.stringify({
+        selectedWeekId: '202612.3',
+        runtime: {
+          isRunning: true,
+          activeItemId: itemId,
+          actualStartTimes: { [itemId]: Date.parse('2026-12-23T08:09:00.000Z') },
+          scheduledEndTimes: { [itemId]: Date.parse('2026-12-21T08:14:00.000Z') },
+          targetEndTimes: { [itemId]: Date.parse('2026-12-21T08:14:00.000Z') },
+          completedItemIds: [],
+        },
+      }))
+
+      setActivePinia(createPinia())
+      const restoredStore = useMeetingStore()
+
+      expect(restoredStore.runtime.scheduledEndTimes[itemId])
+        .toBe(Date.parse('2026-12-23T08:14:00.000Z'))
+      expect(restoredStore.runtime.targetEndTimes[itemId])
+        .toBe(Date.parse('2026-12-23T08:13:00.000Z'))
+      expect(restoredStore.persistenceError).toBeNull()
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it('returns no derived schedule when the selected week has no calendar date', () => {
     setActivePinia(createPinia())
     const store = useMeetingStore()
@@ -400,6 +494,72 @@ describe('meeting domain', () => {
     expect(restoredStore.scheduledTimeline?.find((entry) => entry.item.id === item.id)
       ?.scheduledEndMs).not.toBe(savedScheduledEnd)
     expect(restoredStore.persistenceError).toBeNull()
+  })
+
+  it('restores parser-format imports and the selected week after a reload', () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    const makeMonthlyJson = (
+      period: string,
+      firstMonday: string,
+      weekId: string,
+      title: string,
+    ) => JSON.stringify({
+      period,
+      display: title,
+      title: 'Meeting Schedule',
+      firstMonday,
+      weeks: [{
+        order: 1,
+        id: weekId,
+        week: title.toUpperCase(),
+        songs: ['10', '20', '30'],
+        parts: {
+          gems: [{ id: `${weekId}.1`, time: 10, title: 'Spiritual Gems' }],
+          ministry: [],
+          living: [],
+        },
+      }],
+    })
+
+    store.importScheduleJson(makeMonthlyJson('202612', '2026-12-07', '202612.1', 'December'))
+    store.importScheduleJson(makeMonthlyJson('202701', '2027-01-04', '202701.1', 'January'))
+    store.selectWeek('202701.1')
+
+    setActivePinia(createPinia())
+    const restoredStore = useMeetingStore()
+
+    expect(restoredStore.importedSchedules.map((schedule) => schedule.id))
+      .toEqual(['202612', '202701'])
+    expect(restoredStore.selectedWeekId).toBe('202701.1')
+    expect(restoredStore.selectedWeek?.items.map((item) => item.title)).toContain('Spiritual Gems')
+    expect(restoredStore.selectedWeek?.date).toBe('2027-01-04')
+    expect(restoredStore.persistenceError).toBeNull()
+  })
+
+  it('keeps an imported week selectable when saved runtime state is missing', () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.importScheduleJson(JSON.stringify({
+      period: '202701',
+      display: 'January 2027',
+      firstMonday: '2027-01-04',
+      weeks: [{
+        order: 1,
+        id: '202701.1',
+        week: 'JANUARY 4-10',
+        parts: { gems: [], ministry: [], living: [] },
+      }],
+    }))
+    localStorage.removeItem(MEETING_RUNTIME_STORAGE_KEY)
+
+    setActivePinia(createPinia())
+    const restoredStore = useMeetingStore()
+
+    expect(restoredStore.selectedWeekId).toBe('202701.1')
+    expect(restoredStore.selectedWeek?.title).toBe('JANUARY 4-10')
   })
 
   it('starts with safe runtime defaults and reports malformed saved data', () => {

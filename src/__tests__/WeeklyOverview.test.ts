@@ -82,7 +82,7 @@ describe('weekly meeting overview', () => {
         'Closing Song',
         'Closing Prayer',
       ])
-    expect(wrapper.findAll('.overview-item')[0].text()).toContain('19:00 – 19:04')
+    expect(wrapper.findAll('.overview-item')[0].text()).toContain('07:00 PM – 07:04 PM')
     expect(wrapper.findAll('.overview-item')[1].classes()).toContain('is-running')
     expect(wrapper.findAll('.overview-item')[1].attributes('data-running')).toBe('true')
 
@@ -95,8 +95,8 @@ describe('weekly meeting overview', () => {
     expect(statuses).toContain('upcoming')
 
     expect(wrapper.text()).toContain('47 min')
-    expect(wrapper.text()).toContain('19:47')
-    expect(wrapper.text()).toContain('20:45')
+    expect(wrapper.text()).toContain('07:47 PM')
+    expect(wrapper.text()).toContain('08:45 PM')
     expect(wrapper.text()).toContain('58 min remaining before the 105-minute limit.')
 
     await wrapper.get('button[aria-label="Open runtime view for Psalm 83:18"]').trigger('click')

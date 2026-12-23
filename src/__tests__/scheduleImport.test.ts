@@ -114,4 +114,64 @@ describe('monthly schedule import', () => {
     expect(schedule.weeks[0].items.filter((item) => item.type === 'song')
       .map((item) => item.songNumber)).toEqual([10, 20, 30])
   })
+
+  it('imports parser output with nested parts, week dates, songs, and accessories', () => {
+    const schedule = parseMonthlySchedule({
+      period: '202612',
+      display: 'December 2026',
+      title: 'Our Christian Life and Ministry Meeting Schedule',
+      firstMonday: '2026-12-07',
+      weeks: [{
+        order: 3,
+        id: '202612.3',
+        week: 'DECEMBER 21-27',
+        bibleReading: 'EZEKIEL 7-8',
+        songs: ['128', '139', '154'],
+        parts: {
+          gems: [
+            { id: '202612.3.0', time: 1, reference: 'Opening Comments' },
+            { id: '202612.3.1', time: 10, title: '1. Assignment One', roles: ['elder', 'ms'] },
+            { id: '202612.3.2', time: 4, title: '2. Bible Reading' },
+          ],
+          ministry: [
+            { id: '202612.3.3', time: 3, title: '3. Initial Call' },
+          ],
+          living: [
+            { id: '202612.3.4', time: 30, title: '4. Congregation Bible Study' },
+            { id: '202612.3.4.r', class: 'accessory', alt: 'Reader:' },
+            { id: '202612.3.5', time: 3, reference: 'Concluding Comments' },
+          ],
+        },
+      }],
+    }, configuration)
+
+    const week = schedule.weeks[0]
+    expect(schedule.id).toBe('202612')
+    expect(schedule.month).toBe('December')
+    expect(schedule.year).toBe(2026)
+    expect(week.date).toBe('2026-12-21')
+    expect(week.title).toBe('DECEMBER 21-27')
+    expect(week.items.map((item) => item.title)).toEqual([
+      'Opening Song',
+      'Opening Prayer',
+      'Opening Comments',
+      '1. Assignment One',
+      '2. Bible Reading',
+      '3. Initial Call',
+      'Midweek Song',
+      '4. Congregation Bible Study',
+      'Concluding Comments',
+      'Closing Song',
+      'Closing Prayer',
+    ])
+    expect(week.items.find((item) => item.title === 'Opening Song')?.songNumber).toBe(128)
+    expect(week.items.find((item) => item.title === 'Midweek Song')?.songNumber).toBe(139)
+    expect(week.items.find((item) => item.title === 'Closing Song')?.songNumber).toBe(154)
+    expect(week.items.find((item) => item.title === '1. Assignment One')?.assignmentNumber)
+      .toBe(1)
+    expect(week.items.find((item) => item.title === '1. Assignment One')?.role)
+      .toBe('elder, ms')
+    expect(week.items.find((item) => item.title === '2. Bible Reading')?.bibleReading)
+      .toBe('EZEKIEL 7-8')
+  })
 })

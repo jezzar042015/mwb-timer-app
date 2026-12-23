@@ -53,8 +53,8 @@ describe('meeting runtime view', () => {
 
     expect(wrapper.get('h2').text()).toBe('Spiritual Gems')
     expect(wrapper.text()).toContain('Assignment 2')
-    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('19:07')
-    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('19:17')
+    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:07 PM')
+    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:17 PM')
     expect(wrapper.get('[data-testid="actual-start"]').text()).toBe('Not started')
     expect(wrapper.get('[data-testid="target-end"]').text()).toBe('Not started')
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('--:--')
@@ -67,7 +67,7 @@ describe('meeting runtime view', () => {
       name: 'on-time',
       actualStartOffsetMs: 0,
       nowOffsetMs: 0,
-      targetEnd: '19:17',
+      targetEnd: '07:17 PM',
       remaining: '10:00',
       status: 'ongoing',
     },
@@ -75,7 +75,7 @@ describe('meeting runtime view', () => {
       name: 'late',
       actualStartOffsetMs: 5 * 60_000,
       nowOffsetMs: 5 * 60_000,
-      targetEnd: '19:17',
+      targetEnd: '07:17 PM',
       remaining: '05:00',
       status: 'ongoing',
     },
@@ -83,7 +83,7 @@ describe('meeting runtime view', () => {
       name: 'early',
       actualStartOffsetMs: -5 * 60_000,
       nowOffsetMs: -5 * 60_000,
-      targetEnd: '19:12',
+      targetEnd: '07:12 PM',
       remaining: '10:00',
       status: 'ongoing',
     },
@@ -91,7 +91,7 @@ describe('meeting runtime view', () => {
       name: 'overtime',
       actualStartOffsetMs: 5 * 60_000,
       nowOffsetMs: 10 * 60_000 + 5_000,
-      targetEnd: '19:17',
+      targetEnd: '07:17 PM',
       remaining: '-00:05',
       status: 'overtime',
     },
@@ -107,11 +107,11 @@ describe('meeting runtime view', () => {
     })
 
     expect(wrapper.get('[data-testid="actual-start"]').text())
-      .toBe(new Intl.DateTimeFormat('en-GB', {
+      .toBe(new Intl.DateTimeFormat('en-US', {
         timeZone: 'UTC',
         hour: '2-digit',
         minute: '2-digit',
-        hourCycle: 'h23',
+        hourCycle: 'h12',
       }).format(new Date(actualStartMs)))
     expect(wrapper.get('[data-testid="target-end"]').text()).toBe(targetEnd)
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe(remaining)
