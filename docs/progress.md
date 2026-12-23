@@ -231,6 +231,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 6.1: Build the overview layout
 
+**Status: Completed**
+
 - Group items under the three main sections.
 - Render songs and prayers in their correct ordered positions.
 - Show title, duration, scheduled start, scheduled end, and status.

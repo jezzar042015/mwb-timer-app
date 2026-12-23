@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMeetingStore } from './stores/meetingStore'
 import { ScheduleImportError } from './domain/scheduleImport'
+import WeeklyOverview from './components/WeeklyOverview.vue'
 
 const meetingStore = useMeetingStore()
 const importError = ref('')
@@ -64,15 +65,11 @@ function selectWeek(event: Event) {
       </select>
     </section>
 
-    <section v-if="selectedWeek" aria-labelledby="program-heading">
-      <h2 id="program-heading">{{ selectedWeek.title }}</h2>
-      <ol>
-        <li v-for="item in selectedWeek.items" :key="item.id">
-          <strong>{{ item.title }}</strong>
-          <span>{{ item.section }} - {{ item.allottedMinutes }} min</span>
-          <span v-if="item.songNumber">Song {{ item.songNumber }}</span>
-        </li>
-      </ol>
-    </section>
+    <WeeklyOverview
+      v-if="selectedWeek"
+      :week="selectedWeek"
+      :timeline="meetingStore.scheduledTimeline"
+      :totals="meetingStore.meetingTotals"
+    />
   </main>
 </template>
