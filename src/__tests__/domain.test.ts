@@ -28,6 +28,8 @@ describe('meeting domain', () => {
       isRunning: false,
       activeItemId: null,
       actualStartTimes: {},
+      scheduledEndTimes: {},
+      targetEndTimes: {},
     })
   })
 
@@ -268,29 +270,39 @@ describe('meeting domain', () => {
         living: [],
       }],
     }))
-    const itemId = store.selectedWeek?.items[0].id
+    const itemId = store.selectedWeek?.items.find(
+      (item) => item.title === 'Spiritual Gems',
+    )?.id
     if (!itemId) {
       throw new Error('Expected imported week to contain a timed item.')
     }
 
     const now = vi.spyOn(Date, 'now').mockReturnValueOnce(1_800_000_000_000)
-    expect(store.startItem(itemId)).toBe(1_800_000_000_000)
-    expect(store.startItem(itemId, 1_800_000_005_000)).toBe(1_800_000_000_000)
+    const scheduledEndMs = 1_800_000_900_000
+    expect(store.startItem(itemId, scheduledEndMs)).toBe(1_800_000_000_000)
+    expect(store.startItem(itemId, 1_800_000_005_000, 1_800_000_010_000))
+      .toBe(1_800_000_000_000)
     expect(now).toHaveBeenCalledTimes(1)
     expect(store.runtime.actualStartTimes[itemId]).toBe(1_800_000_000_000)
+    expect(store.runtime.scheduledEndTimes[itemId]).toBe(scheduledEndMs)
+    expect(store.runtime.targetEndTimes[itemId]).toBe(1_800_000_600_000)
     expect(store.runtime.activeItemId).toBe(itemId)
     expect(store.runtime.isRunning).toBe(true)
 
     const remountedConsumer = useMeetingStore()
     expect(remountedConsumer.runtime.actualStartTimes[itemId])
       .toBe(1_800_000_000_000)
+    expect(remountedConsumer.runtime.scheduledEndTimes[itemId])
+      .toBe(scheduledEndMs)
+    expect(remountedConsumer.runtime.targetEndTimes[itemId])
+      .toBe(1_800_000_600_000)
     now.mockRestore()
   })
 
   it('rejects starting an unknown item or a non-finite timestamp', () => {
     setActivePinia(createPinia())
     const store = useMeetingStore()
-    expect(() => store.startItem('missing', 1000)).toThrow('not found')
+    expect(() => store.startItem('missing', 1000, 1000)).toThrow('not found')
 
     store.importScheduleJson(JSON.stringify({
       weeks: [{
@@ -305,6 +317,6 @@ describe('meeting domain', () => {
     if (!itemId) {
       throw new Error('Expected imported week to contain a timed item.')
     }
-    expect(() => store.startItem(itemId, Number.NaN)).toThrow('must be finite')
+    expect(() => store.startItem(itemId, 1000, Number.NaN)).toThrow('must be finite')
   })
 })

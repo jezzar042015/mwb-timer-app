@@ -12,6 +12,22 @@ export function minutesToSeconds(minutes: number): number {
   return minutes * 60
 }
 
+export function calculateActualTargetEnd(
+  scheduledEndMs: number,
+  actualStartMs: number,
+  allottedMinutes: number,
+): number {
+  if (!Number.isFinite(scheduledEndMs) || !Number.isFinite(actualStartMs)) {
+    throw new RangeError('Scheduled and actual timestamps must be finite.')
+  }
+  if (!Number.isFinite(allottedMinutes) || allottedMinutes <= 0) {
+    throw new RangeError('Allotted duration must be a positive number of minutes.')
+  }
+
+  const allottedEndMs = actualStartMs + minutesToSeconds(allottedMinutes) * 1000
+  return Math.min(scheduledEndMs, allottedEndMs)
+}
+
 export interface ScheduledMeetingItem {
   item: TimedMeetingItem
   scheduledStartMs: number

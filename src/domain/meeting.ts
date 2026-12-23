@@ -9,6 +9,8 @@ export interface MeetingRuntimeState {
   isRunning: boolean
   activeItemId: string | null
   actualStartTimes: Record<string, number>
+  scheduledEndTimes: Record<string, number>
+  targetEndTimes: Record<string, number>
 }
 
 export type MeetingItemType =
@@ -79,6 +81,8 @@ export function createInitialMeetingRuntimeState(): MeetingRuntimeState {
     isRunning: false,
     activeItemId: null,
     actualStartTimes: {},
+    scheduledEndTimes: {},
+    targetEndTimes: {},
   }
 }
 

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { calculateActualTargetEnd } from '../runtime/meetingRuntime'
 import {
   createInitialMeetingRuntimeState,
   type MeetingConfiguration,
@@ -68,8 +69,13 @@ export const useMeetingStore = defineStore('meeting', {
     resetRuntime() {
       this.runtime = createInitialMeetingRuntimeState()
     },
-    startItem(itemId: string, startedAtMs?: number): number {
-      if (!this.selectedWeek?.items.some((item) => item.id === itemId)) {
+    startItem(
+      itemId: string,
+      scheduledEndMs: number,
+      startedAtMs?: number,
+    ): number {
+      const item = this.selectedWeek?.items.find((programItem) => programItem.id === itemId)
+      if (!item) {
         throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)
       }
 
@@ -78,12 +84,22 @@ export const useMeetingStore = defineStore('meeting', {
         return existingStart
       }
 
+      if (!Number.isFinite(scheduledEndMs)) {
+        throw new RangeError('Scheduled end timestamp must be finite.')
+      }
       const actualStartMs = startedAtMs ?? Date.now()
       if (!Number.isFinite(actualStartMs)) {
         throw new RangeError('Actual start timestamp must be finite.')
       }
 
+      const targetEndMs = calculateActualTargetEnd(
+        scheduledEndMs,
+        actualStartMs,
+        item.allottedMinutes,
+      )
       this.runtime.actualStartTimes[itemId] = actualStartMs
+      this.runtime.scheduledEndTimes[itemId] = scheduledEndMs
+      this.runtime.targetEndTimes[itemId] = targetEndMs
       this.runtime.activeItemId = itemId
       this.runtime.isRunning = true
       return actualStartMs

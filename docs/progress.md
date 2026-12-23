@@ -152,6 +152,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 4.2: Implement the target end rule
 
+**Status: Completed**
+
 - Calculate `actualEnd = min(scheduledEnd, actualStart + allottedDuration)`.
 - Apply the rule to the started item only.
 - Preserve the scheduled end time as separate data.

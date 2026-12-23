@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  calculateActualTargetEnd,
   calculateMeetingTotals,
   calculateScheduledTimeline,
   meetingStartTimestamp,
@@ -185,5 +186,27 @@ describe('scheduled meeting timeline', () => {
     expect(aboveLimit.exceedsLimit).toBe(true)
     expect(new Date(aboveLimit.expectedEndMs).toISOString())
       .toBe('2027-01-04T20:50:00.000Z')
+  })
+
+  it('uses the earlier scheduled or allotted end for early, on-time, and late starts', () => {
+    const scheduledEndMs = 10 * 60 * 1000
+
+    expect(calculateActualTargetEnd(scheduledEndMs, -60_000, 10))
+      .toBe(9 * 60 * 1000)
+    expect(calculateActualTargetEnd(scheduledEndMs, 0, 10))
+      .toBe(scheduledEndMs)
+    expect(calculateActualTargetEnd(scheduledEndMs, 2 * 60 * 1000, 10))
+      .toBe(scheduledEndMs)
+  })
+
+  it('honors exact scheduled and allotted boundaries and validates its inputs', () => {
+    expect(calculateActualTargetEnd(10 * 60 * 1000, 0, 10))
+      .toBe(10 * 60 * 1000)
+    expect(calculateActualTargetEnd(9 * 60 * 1000, 0, 10))
+      .toBe(9 * 60 * 1000)
+    expect(() => calculateActualTargetEnd(Number.NaN, 0, 10))
+      .toThrow('timestamps must be finite')
+    expect(() => calculateActualTargetEnd(10_000, 0, 0))
+      .toThrow('positive number of minutes')
   })
 })
