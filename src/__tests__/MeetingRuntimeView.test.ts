@@ -140,4 +140,64 @@ describe('meeting runtime view', () => {
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
     wrapper.unmount()
   })
+
+  it('starts once, finishes explicitly, and opens the next item without shifting its schedule', async () => {
+    vi.useFakeTimers()
+    const { store, week, timeline, item, scheduledItem } = createRuntimeProgram()
+    const actualStartMs = scheduledItem.scheduledStartMs + 2 * 60_000
+    vi.setSystemTime(actualStartMs)
+    const scheduleBefore = timeline.map((entry) => ({
+      id: entry.item.id,
+      start: entry.scheduledStartMs,
+      end: entry.scheduledEndMs,
+    }))
+    const wrapper = mount(MeetingRuntimeView, {
+      props: { week, timeline, itemId: item.id },
+    })
+
+    await wrapper.get('button[aria-label="Start item"]').trigger('click')
+    const targetEndMs = store.runtime.targetEndTimes[item.id]
+    expect(store.runtime.actualStartTimes[item.id]).toBe(actualStartMs)
+    expect(targetEndMs).toBe(scheduledItem.scheduledEndMs)
+    expect(wrapper.findAll('button[aria-label="Start item"]')).toHaveLength(0)
+    expect(wrapper.findAll('button[aria-label="Finish item"]')).toHaveLength(1)
+
+    expect(store.startItem(item.id, scheduledItem.scheduledEndMs, actualStartMs + 60_000))
+      .toBe(actualStartMs)
+    expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
+
+    await wrapper.get('button[aria-label="Finish item"]').trigger('click')
+    expect(store.runtime.completedItemIds).toContain(item.id)
+    expect(wrapper.get('[data-status]').attributes('data-status')).toBe('completed')
+    expect(wrapper.findAll('button[aria-label="Proceed to next item"]')).toHaveLength(1)
+
+    const nextItemId = week.items[week.items.findIndex((entry) => entry.id === item.id) + 1].id
+    await wrapper.get('button[aria-label="Proceed to next item"]').trigger('click')
+    expect(wrapper.emitted('openItem')).toEqual([[nextItemId]])
+    expect(store.runtime.activeItemId).toBe(nextItemId)
+    expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
+    expect(timeline.map((entry) => ({
+      id: entry.item.id,
+      start: entry.scheduledStartMs,
+      end: entry.scheduledEndMs,
+    }))).toEqual(scheduleBefore)
+    wrapper.unmount()
+  })
+
+  it('does not offer a next-item action after finishing the final program item', async () => {
+    vi.useFakeTimers()
+    const { store, week, timeline } = createRuntimeProgram()
+    const finalItem = week.items[week.items.length - 1]
+    const finalSchedule = timeline[timeline.length - 1]
+    vi.setSystemTime(finalSchedule.scheduledStartMs)
+    store.startItem(finalItem.id, finalSchedule.scheduledEndMs, finalSchedule.scheduledStartMs)
+    const wrapper = mount(MeetingRuntimeView, {
+      props: { week, timeline, itemId: finalItem.id },
+    })
+
+    await wrapper.get('button[aria-label="Finish item"]').trigger('click')
+    expect(wrapper.findAll('button[aria-label="Proceed to next item"]')).toHaveLength(0)
+    expect(wrapper.get('.last-item').text()).toBe('This is the final item in the program.')
+    wrapper.unmount()
+  })
 })

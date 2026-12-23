@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { WeeklyMeetingProgram } from '../domain/meeting'
 import {
   calculateMeetingItemStatus,
@@ -15,11 +15,13 @@ const props = defineProps<{
   timeline: ScheduledMeetingItem[] | null
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   back: []
+  openItem: [itemId: string]
 }>()
 
 const meetingStore = useMeetingStore()
+const actionError = ref('')
 const itemIndex = computed(() =>
   props.week.items.findIndex((item) => item.id === props.itemId),
 )
@@ -51,6 +53,49 @@ const itemStatus = computed<MeetingItemStatus | null>(() =>
 const nextItem = computed(() =>
   itemIndex.value >= 0 ? props.week.items[itemIndex.value + 1] ?? null : null,
 )
+const isCompleted = computed(() =>
+  meetingStore.runtime.completedItemIds.includes(props.itemId),
+)
+
+function startItem() {
+  actionError.value = ''
+  if (scheduledEndMs.value === undefined) {
+    actionError.value = 'Cannot start this item because its scheduled end time is unavailable.'
+    return
+  }
+  try {
+    meetingStore.startItem(props.itemId, scheduledEndMs.value, Date.now())
+  } catch (error) {
+    actionError.value = error instanceof Error
+      ? error.message
+      : 'Could not start this item.'
+  }
+}
+
+function finishItem() {
+  actionError.value = ''
+  try {
+    meetingStore.finishItem(props.itemId)
+  } catch (error) {
+    actionError.value = error instanceof Error
+      ? error.message
+      : 'Could not finish this item.'
+  }
+}
+
+function proceedToNextItem() {
+  actionError.value = ''
+  try {
+    const nextItemId = meetingStore.proceedToNextItem(props.itemId)
+    if (nextItemId) {
+      emit('openItem', nextItemId)
+    }
+  } catch (error) {
+    actionError.value = error instanceof Error
+      ? error.message
+      : 'Could not proceed to the next item.'
+  }
+}
 
 function formatTime(timestamp: number): string {
   return new Intl.DateTimeFormat('en-GB', {
@@ -133,6 +178,42 @@ function formatCountdown(seconds: number | null): string {
         </span>
       </section>
 
+      <div class="runtime-actions">
+        <button
+          v-if="actualStartMs === undefined && !isCompleted"
+          class="primary-action"
+          type="button"
+          aria-label="Start item"
+          :disabled="scheduledEndMs === undefined"
+          @click="startItem"
+        >
+          Start
+        </button>
+        <button
+          v-if="actualStartMs !== undefined && !isCompleted"
+          type="button"
+          aria-label="Finish item"
+          @click="finishItem"
+        >
+          Finish
+        </button>
+        <button
+          v-if="isCompleted && nextItem"
+          type="button"
+          aria-label="Proceed to next item"
+          @click="proceedToNextItem"
+        >
+          Proceed to next item
+        </button>
+      </div>
+      <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+      <p
+        v-if="actualStartMs === undefined && scheduledEndMs === undefined"
+        class="action-hint"
+      >
+        This item cannot be started until a scheduled end time is available.
+      </p>
+
       <section v-if="nextItem" class="next-item" aria-label="Next meeting item">
         <h3>Next item</h3>
         <strong>{{ nextItem.title }}</strong>
@@ -171,6 +252,50 @@ function formatCountdown(seconds: number | null): string {
 .back-button:focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;
+}
+
+.runtime-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.runtime-actions button {
+  min-width: 7rem;
+  min-height: 2.75rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid #aeb8c5;
+  border-radius: 0.4rem;
+  background: white;
+  color: #172033;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.runtime-actions button:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.runtime-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.runtime-actions .primary-action {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: white;
+}
+
+.action-error {
+  color: #b42318;
+}
+
+.action-hint {
+  color: #5d6675;
 }
 
 .runtime-duration,

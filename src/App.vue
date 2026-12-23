@@ -78,6 +78,7 @@ function selectWeek(event: Event) {
       :item-id="runtimeItem.id"
       :timeline="meetingStore.scheduledTimeline"
       @back="runtimeItemId = null"
+      @open-item="runtimeItemId = $event"
     />
     <WeeklyOverview
       v-else-if="selectedWeek"

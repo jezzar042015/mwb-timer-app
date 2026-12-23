@@ -158,23 +158,29 @@ export const useMeetingStore = defineStore('meeting', {
         this.runtime.isRunning = false
       }
     },
+    proceedToNextItem(itemId: string): string | null {
+      const week = this.selectedWeek
+      const currentIndex = week?.items.findIndex((item) => item.id === itemId) ?? -1
+      if (!week || currentIndex < 0) {
+        throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)
+      }
+      if (!this.runtime.completedItemIds.includes(itemId)) {
+        throw new Error(`Meeting item "${itemId}" must be finished before proceeding.`)
+      }
+
+      const nextItemId = week.items[currentIndex + 1]?.id ?? null
+      this.runtime.activeItemId = nextItemId
+      this.runtime.isRunning = false
+      return nextItemId
+    },
     finishAndAdvance(): string | null {
       const currentItemId = this.runtime.activeItemId
       if (!currentItemId) {
         throw new Error('There is no active meeting item to finish.')
       }
 
-      const week = this.selectedWeek
-      const currentIndex = week?.items.findIndex((item) => item.id === currentItemId) ?? -1
-      if (!week || currentIndex < 0) {
-        throw new Error(`Active meeting item "${currentItemId}" was not found in the selected week.`)
-      }
-
       this.finishItem(currentItemId)
-      const nextItemId = week.items[currentIndex + 1]?.id ?? null
-      this.runtime.activeItemId = nextItemId
-      this.runtime.isRunning = false
-      return nextItemId
+      return this.proceedToNextItem(currentItemId)
     },
     updateConfiguration(configuration: MeetingConfiguration) {
       this.configuration = validateMeetingConfiguration(configuration)

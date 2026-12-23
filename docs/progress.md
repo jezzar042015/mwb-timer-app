@@ -279,6 +279,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 7.2: Build runtime actions
 
+**Status: Completed**
+
 - Provide an obvious Start action.
 - Provide a Finish action and proceed action.
 - Prevent starting the same item multiple times.
