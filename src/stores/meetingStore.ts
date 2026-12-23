@@ -68,6 +68,26 @@ export const useMeetingStore = defineStore('meeting', {
     resetRuntime() {
       this.runtime = createInitialMeetingRuntimeState()
     },
+    startItem(itemId: string, startedAtMs?: number): number {
+      if (!this.selectedWeek?.items.some((item) => item.id === itemId)) {
+        throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)
+      }
+
+      const existingStart = this.runtime.actualStartTimes[itemId]
+      if (existingStart !== undefined) {
+        return existingStart
+      }
+
+      const actualStartMs = startedAtMs ?? Date.now()
+      if (!Number.isFinite(actualStartMs)) {
+        throw new RangeError('Actual start timestamp must be finite.')
+      }
+
+      this.runtime.actualStartTimes[itemId] = actualStartMs
+      this.runtime.activeItemId = itemId
+      this.runtime.isRunning = true
+      return actualStartMs
+    },
     updateConfiguration(configuration: MeetingConfiguration) {
       this.configuration = validateMeetingConfiguration(configuration)
       persistConfiguration(this.configuration)

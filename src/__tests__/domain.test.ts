@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import {
   createTimedMeetingCollection,
@@ -26,8 +26,8 @@ describe('meeting domain', () => {
     })
     expect(runtime).toEqual({
       isRunning: false,
-      elapsedSeconds: 0,
-      activeItemIndex: null,
+      activeItemId: null,
+      actualStartTimes: {},
     })
   })
 
@@ -253,5 +253,58 @@ describe('meeting domain', () => {
     setActivePinia(createPinia())
     const restoredStore = useMeetingStore()
     expect(restoredStore.configuration).toEqual(store.configuration)
+  })
+
+  it('captures an item start once and retains it across store consumers', () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: 'week-start-test',
+        title: 'Start Test Week',
+        gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+    }))
+    const itemId = store.selectedWeek?.items[0].id
+    if (!itemId) {
+      throw new Error('Expected imported week to contain a timed item.')
+    }
+
+    const now = vi.spyOn(Date, 'now').mockReturnValueOnce(1_800_000_000_000)
+    expect(store.startItem(itemId)).toBe(1_800_000_000_000)
+    expect(store.startItem(itemId, 1_800_000_005_000)).toBe(1_800_000_000_000)
+    expect(now).toHaveBeenCalledTimes(1)
+    expect(store.runtime.actualStartTimes[itemId]).toBe(1_800_000_000_000)
+    expect(store.runtime.activeItemId).toBe(itemId)
+    expect(store.runtime.isRunning).toBe(true)
+
+    const remountedConsumer = useMeetingStore()
+    expect(remountedConsumer.runtime.actualStartTimes[itemId])
+      .toBe(1_800_000_000_000)
+    now.mockRestore()
+  })
+
+  it('rejects starting an unknown item or a non-finite timestamp', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    expect(() => store.startItem('missing', 1000)).toThrow('not found')
+
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: 'week-invalid-start',
+        title: 'Invalid Start Week',
+        gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+    }))
+    const itemId = store.selectedWeek?.items[0].id
+    if (!itemId) {
+      throw new Error('Expected imported week to contain a timed item.')
+    }
+    expect(() => store.startItem(itemId, Number.NaN)).toThrow('must be finite')
   })
 })

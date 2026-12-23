@@ -7,8 +7,8 @@ export interface MeetingConfiguration {
 
 export interface MeetingRuntimeState {
   isRunning: boolean
-  elapsedSeconds: number
-  activeItemIndex: number | null
+  activeItemId: string | null
+  actualStartTimes: Record<string, number>
 }
 
 export type MeetingItemType =
@@ -77,8 +77,8 @@ export function createDefaultMeetingConfiguration(
 export function createInitialMeetingRuntimeState(): MeetingRuntimeState {
   return {
     isRunning: false,
-    elapsedSeconds: 0,
-    activeItemIndex: null,
+    activeItemId: null,
+    actualStartTimes: {},
   }
 }
 

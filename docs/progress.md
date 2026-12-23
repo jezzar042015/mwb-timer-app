@@ -139,6 +139,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 4.1: Capture actual start timestamps
 
+**Status: Completed**
+
 - Record the current clock timestamp when an item is started.
 - Do not decrement a counter or derive time from elapsed UI ticks.
 - Preserve the actual start timestamp across navigation and component remounts.
