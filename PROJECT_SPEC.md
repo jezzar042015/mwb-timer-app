@@ -271,6 +271,8 @@ Target end: 6:15 PM
 
 The countdown should update continuously.
 
+Show the current clock time in the configured timezone. If the user starts an item by mistake, allow them to undo the active, unfinished start without changing the scheduled program or completed items.
+
 The user should have an obvious action to start the assignment.
 
 When the assignment starts, capture the actual start time and calculate its target end time using the runtime rule.

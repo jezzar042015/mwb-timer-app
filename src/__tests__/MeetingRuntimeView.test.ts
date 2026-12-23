@@ -184,10 +184,43 @@ describe('meeting runtime view', () => {
     })
 
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('10:00')
+    expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:00 PM')
     vi.advanceTimersByTime(1000)
     await nextTick()
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('09:59')
+    expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:01 PM')
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
+    wrapper.unmount()
+  })
+
+  it('undoes a mistaken start and lets the item be started again', async () => {
+    vi.useFakeTimers()
+    const { store, week, timeline, item, scheduledItem } = createRuntimeProgram()
+    vi.setSystemTime(scheduledItem.scheduledStartMs)
+    const wrapper = mount(MeetingRuntimeView, {
+      props: { week, timeline, itemId: item.id },
+    })
+
+    await wrapper.get('button[aria-label="Start item"]').trigger('click')
+    expect(wrapper.find('button[aria-label="Undo start"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Finish item"]').exists()).toBe(true)
+
+    await wrapper.get('button[aria-label="Undo start"]').trigger('click')
+
+    expect(store.runtime.isRunning).toBe(false)
+    expect(store.runtime.activeItemId).toBeNull()
+    expect(store.runtime.actualStartTimes[item.id]).toBeUndefined()
+    expect(store.runtime.scheduledEndTimes[item.id]).toBeUndefined()
+    expect(store.runtime.targetEndTimes[item.id]).toBeUndefined()
+    expect(store.runtime.completedItemIds).not.toContain(item.id)
+    expect(wrapper.find('button[aria-label="Undo start"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Finish item"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Start item"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('--:--')
+
+    await wrapper.get('button[aria-label="Start item"]').trigger('click')
+    expect(store.runtime.actualStartTimes[item.id]).toBe(scheduledItem.scheduledStartMs)
+    expect(store.runtime.isRunning).toBe(true)
     wrapper.unmount()
   })
 

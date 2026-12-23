@@ -58,6 +58,10 @@ const nextItem = computed(() =>
 const isCompleted = computed(() =>
   meetingStore.runtime.completedItemIds.includes(props.itemId),
 )
+const isActive = computed(() =>
+  meetingStore.runtime.isRunning
+  && meetingStore.runtime.activeItemId === props.itemId,
+)
 
 function startItem() {
   actionError.value = ''
@@ -82,6 +86,17 @@ function finishItem() {
     actionError.value = error instanceof Error
       ? error.message
       : 'Could not finish this item.'
+  }
+}
+
+function undoStartItem() {
+  actionError.value = ''
+  try {
+    meetingStore.undoStartItem(props.itemId)
+  } catch (error) {
+    actionError.value = error instanceof Error
+      ? error.message
+      : 'Could not undo the item start.'
   }
 }
 
@@ -155,6 +170,10 @@ function formatCountdown(seconds: number | null): string {
 
       <dl class="timing-details">
         <div>
+          <dt>Current time</dt>
+          <dd data-testid="current-time">{{ formatTime(nowMs, true) }}</dd>
+        </div>
+        <div>
           <dt>Scheduled start</dt>
           <dd data-testid="scheduled-start">
             {{ scheduledItem ? formatItemTime(scheduledItem.scheduledStartMs) : 'Unavailable' }}
@@ -219,6 +238,14 @@ function formatCountdown(seconds: number | null): string {
           @click="finishItem"
         >
           Finish
+        </button>
+        <button
+          v-if="isActive && actualStartMs !== undefined && !isCompleted"
+          type="button"
+          aria-label="Undo start"
+          @click="undoStartItem"
+        >
+          Undo start
         </button>
         <button
           v-if="isCompleted && nextItem"

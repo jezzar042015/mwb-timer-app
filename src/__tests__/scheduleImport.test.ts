@@ -167,15 +167,15 @@ describe('monthly schedule import', () => {
       'Opening Prayer',
       'Opening Comments',
       '1. Assignment One',
-      "Chairman's Introduction: 2. Bible Reading",
+      "Chairman's Introduction: Bible Reading",
       '2. Bible Reading',
-      "Chairman's Commendation, Counsel, and Introduction: 3. Initial Call",
+      "Chairman's Commendation, Counsel, and Introduction: Initial Call",
       '3. Initial Call',
-      "Chairman's Commendation, Counsel, and Introduction: 4. Return Visit",
+      "Chairman's Commendation, Counsel, and Introduction: Return Visit",
       '4. Return Visit',
       "Chairman's Commendation and Counsel: 4. Return Visit",
       'Midweek Song',
-      "Chairman's Introduction: 5. Congregation Bible Study",
+      "Chairman's Introduction: Congregation Bible Study",
       '5. Congregation Bible Study',
       'Concluding Comments',
       'Closing Song',
@@ -192,7 +192,7 @@ describe('monthly schedule import', () => {
       item.type === 'chairmanIntroduction' || item.type === 'chairmanCounsel'
     )).map((item) => item.allottedMinutes)).toEqual([0.5, 0.5, 1, 1, 1, 0.5])
     expect(week.items.find((item) => (
-      item.title === "Chairman's Commendation, Counsel, and Introduction: 3. Initial Call"
+      item.title === "Chairman's Commendation, Counsel, and Introduction: Initial Call"
     ))?.metadata?.introducedItemId).toBe('202612.3:202612.3.3')
     expect(week.items.find((item) => item.title === '1. Assignment One')?.type)
       .toBe('assignment')

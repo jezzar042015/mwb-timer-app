@@ -297,9 +297,9 @@ function createChairmanTimedItem(
     type,
     title: title ?? (
       isIntroduction
-        ? `Chairman's Introduction: ${relatedItem.title}`
+        ? `Chairman's Introduction: ${chairmanVisiblePartTitle(relatedItem.title)}`
         : nextStudent
-          ? `Chairman's Commendation, Counsel, and Introduction: ${nextStudent.title}`
+          ? `Chairman's Commendation, Counsel, and Introduction: ${chairmanVisiblePartTitle(nextStudent.title)}`
           : `Chairman's Commendation and Counsel: ${relatedItem.title}`
     ),
     section: relatedItem.section,
@@ -309,6 +309,10 @@ function createChairmanTimedItem(
       ? { relatedItemId: relatedItem.id, introducedItemId: nextStudent.id }
       : { relatedItemId: relatedItem.id },
   }
+}
+
+function chairmanVisiblePartTitle(title: string): string {
+  return title.replace(/^\s*\d+\.\s*/, '')
 }
 
 function isStudentAssignment(item: TimedMeetingItem): boolean {

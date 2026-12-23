@@ -475,6 +475,30 @@ export const useMeetingStore = defineStore('meeting', {
       })
       return actualStartMs
     },
+    undoStartItem(itemId: string) {
+      if (!this.selectedWeek?.items.some((item) => item.id === itemId)) {
+        throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)
+      }
+      if (this.runtime.actualStartTimes[itemId] === undefined) {
+        throw new Error(`Meeting item "${itemId}" has not been started.`)
+      }
+      if (this.runtime.completedItemIds.includes(itemId)) {
+        throw new Error(`Meeting item "${itemId}" has already been finished.`)
+      }
+      if (!this.runtime.isRunning || this.runtime.activeItemId !== itemId) {
+        throw new Error(`Meeting item "${itemId}" is not the active item.`)
+      }
+
+      delete this.runtime.actualStartTimes[itemId]
+      delete this.runtime.scheduledEndTimes[itemId]
+      delete this.runtime.targetEndTimes[itemId]
+      this.runtime.activeItemId = null
+      this.runtime.isRunning = false
+      this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+        selectedWeekId: this.selectedWeekId,
+        runtime: this.runtime,
+      })
+    },
     finishItem(itemId: string) {
       if (!this.selectedWeek?.items.some((item) => item.id === itemId)) {
         throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)

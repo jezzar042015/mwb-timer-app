@@ -755,6 +755,55 @@ describe('meeting domain', () => {
     expect(store.runtime.isRunning).toBe(false)
   })
 
+  it('undoes an active start without changing the schedule and persists the reset', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: 'week-undo-start',
+        date: '2027-01-04',
+        title: 'Undo Start Week',
+        gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+    }))
+    const item = store.selectedWeek?.items.find(
+      (programItem) => programItem.title === 'Spiritual Gems',
+    )
+    const scheduleBefore = store.scheduledTimeline?.map((entry) => ({
+      id: entry.item.id,
+      start: entry.scheduledStartMs,
+      end: entry.scheduledEndMs,
+    }))
+    if (!item || !scheduleBefore) {
+      throw new Error('Expected an item with a scheduled timeline.')
+    }
+
+    expect(() => store.undoStartItem(item.id)).toThrow('has not been started')
+    store.startItem(item.id, 1_800_000_900_000, 1_800_000_000_000)
+    store.undoStartItem(item.id)
+
+    expect(store.runtime).toMatchObject({
+      isRunning: false,
+      activeItemId: null,
+      actualStartTimes: {},
+      scheduledEndTimes: {},
+      targetEndTimes: {},
+      completedItemIds: [],
+    })
+    expect(store.scheduledTimeline?.map((entry) => ({
+      id: entry.item.id,
+      start: entry.scheduledStartMs,
+      end: entry.scheduledEndMs,
+    }))).toEqual(scheduleBefore)
+    const storedState = JSON.parse(
+      localStorage.getItem(MEETING_RUNTIME_STORAGE_KEY) ?? 'null',
+    )
+    expect(storedState.runtime.actualStartTimes).toEqual({})
+    expect(() => store.undoStartItem(item.id)).toThrow('has not been started')
+  })
+
   it('finishes and advances in order without changing program durations or schedule', () => {
     setActivePinia(createPinia())
     const store = useMeetingStore()
