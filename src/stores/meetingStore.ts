@@ -1,0 +1,100 @@
+import { defineStore } from 'pinia'
+import {
+  createInitialMeetingRuntimeState,
+  type MeetingConfiguration,
+  type MonthlyMeetingSchedule,
+  type MeetingRuntimeState,
+  restoreMeetingConfiguration,
+  validateMeetingConfiguration,
+} from '../domain/meeting'
+import { parseMonthlyScheduleJson } from '../domain/scheduleImport'
+
+export const MEETING_CONFIGURATION_STORAGE_KEY = 'mwb-timer.meeting-configuration'
+
+function readStoredConfiguration(): unknown {
+  if (typeof localStorage === 'undefined') {
+    return undefined
+  }
+  try {
+    const stored = localStorage.getItem(MEETING_CONFIGURATION_STORAGE_KEY)
+    return stored === null ? undefined : JSON.parse(stored)
+  } catch {
+    return undefined
+  }
+}
+
+function persistConfiguration(configuration: MeetingConfiguration): void {
+  if (typeof localStorage === 'undefined') {
+    return
+  }
+  try {
+    localStorage.setItem(
+      MEETING_CONFIGURATION_STORAGE_KEY,
+      JSON.stringify(configuration),
+    )
+  } catch {
+    // Storage may be unavailable in private or restricted browser contexts.
+  }
+}
+
+function deviceTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}
+
+export const useMeetingStore = defineStore('meeting', {
+  state: (): {
+    configuration: MeetingConfiguration
+    runtime: MeetingRuntimeState
+    importedSchedules: MonthlyMeetingSchedule[]
+    selectedWeekId: string | null
+  } => ({
+    configuration: restoreMeetingConfiguration(readStoredConfiguration(), deviceTimezone()),
+    runtime: createInitialMeetingRuntimeState(),
+    importedSchedules: [],
+    selectedWeekId: null,
+  }),
+  getters: {
+    selectedWeek(state) {
+      return state.importedSchedules
+        .flatMap((schedule) => schedule.weeks)
+        .find((week) => week.id === state.selectedWeekId) ?? null
+    },
+  },
+  actions: {
+    resetRuntime() {
+      this.runtime = createInitialMeetingRuntimeState()
+    },
+    updateConfiguration(configuration: MeetingConfiguration) {
+      this.configuration = validateMeetingConfiguration(configuration)
+      persistConfiguration(this.configuration)
+    },
+    importScheduleJson(jsonText: string) {
+      const schedule = parseMonthlyScheduleJson(jsonText, this.configuration)
+      const existingIndex = this.importedSchedules.findIndex(
+        (item) => item.id === schedule.id,
+      )
+      if (existingIndex >= 0) {
+        this.importedSchedules[existingIndex] = schedule
+      } else {
+        this.importedSchedules.push(schedule)
+      }
+      this.selectedWeekId = schedule.weeks[0].id
+      this.resetRuntime()
+      return schedule
+    },
+    selectWeek(weekId: string) {
+      const exists = this.importedSchedules.some((schedule) =>
+        schedule.weeks.some((week) => week.id === weekId),
+      )
+      if (!exists) {
+        throw new Error(`Imported week "${weekId}" was not found.`)
+      }
+      this.selectedWeekId = weekId
+      this.resetRuntime()
+    },
+  },
+})

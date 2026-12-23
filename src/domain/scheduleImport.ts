@@ -1,0 +1,373 @@
+import type {
+  MonthlyMeetingSchedule,
+  MeetingConfiguration,
+  TimedMeetingItem,
+  WeeklyMeetingProgram,
+} from './meeting'
+import { createTimedMeetingCollection } from './meeting'
+
+export class ScheduleImportError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ScheduleImportError'
+  }
+}
+
+const SECTION_NAMES: Record<'gems' | 'ministry' | 'living', string> = {
+  gems: 'Treasures From God\'s Word',
+  ministry: 'Apply Yourself to the Field Ministry',
+  living: 'Living as Christians',
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function firstString(
+  record: Record<string, unknown>,
+  keys: string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = record[key]
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim()
+    }
+  }
+  return undefined
+}
+
+function firstNumber(
+  record: Record<string, unknown>,
+  keys: string[],
+): number | undefined {
+  for (const key of keys) {
+    const value = record[key]
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value
+    }
+    if (typeof value === 'string' && value.trim()) {
+      const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*(?:min(?:ute)?s?)?$/i)
+      if (match) {
+        return Number(match[1])
+      }
+    }
+  }
+  return undefined
+}
+
+function songNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isInteger(value)) {
+    return value
+  }
+  if (typeof value === 'string') {
+    const match = value.match(/(\d+)/)
+    if (match) {
+      return Number(match[1])
+    }
+  }
+  if (isRecord(value)) {
+    return firstNumber(value, ['number', 'id', 'song'])
+  }
+  return undefined
+}
+
+function itemId(weekId: string, section: string, index: number): string {
+  return `${weekId}:${section}:${index}`
+}
+
+function inferAccessory(record: Record<string, unknown>): boolean {
+  if (record.accessory === true || record.timed === false) {
+    return true
+  }
+  const kind = firstString(record, ['type', 'kind', 'category', 'role'])
+  return kind ? /reader|accessory|label|metadata/i.test(kind) : false
+}
+
+function inferItemType(title: string): TimedMeetingItem['type'] {
+  if (/opening comments/i.test(title)) {
+    return 'openingComments'
+  }
+  if (/concluding comments/i.test(title)) {
+    return 'concludingComments'
+  }
+  return 'assignment'
+}
+
+function validateConfiguredDuration(
+  name: 'songDurationMinutes' | 'prayerDurationMinutes',
+  value: number,
+): void {
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new ScheduleImportError(
+      `Meeting configuration "${name}" must be a positive duration.`,
+    )
+  }
+}
+
+function parseTimedPart(
+  record: unknown,
+  weekId: string,
+  sectionKey: 'gems' | 'ministry' | 'living',
+  sourceIndex: number,
+  order: number,
+): TimedMeetingItem | null {
+  if (!isRecord(record)) {
+    throw new ScheduleImportError(
+      `Week "${weekId}" has a non-object record in "${sectionKey}" at index ${sourceIndex}.`,
+    )
+  }
+
+  if (inferAccessory(record)) {
+    return null
+  }
+
+  const duration = firstNumber(record, ['time', 'duration', 'durationMinutes', 'minutes'])
+  if (duration === undefined) {
+    throw new ScheduleImportError(
+      `Week "${weekId}" part "${firstString(record, ['title', 'reference', 'id']) ?? String(sourceIndex)}" in "${sectionKey}" is missing a timed "time" duration.`,
+    )
+  }
+  if (duration <= 0) {
+    throw new ScheduleImportError(
+      `Week "${weekId}" part "${firstString(record, ['title', 'reference', 'id']) ?? String(sourceIndex)}" has invalid duration ${duration}; duration must be greater than zero.`,
+    )
+  }
+
+  const reference = firstString(record, ['reference', 'scripture'])
+  const title = firstString(record, ['title', 'name']) ?? reference
+  if (!title) {
+    throw new ScheduleImportError(
+      `Week "${weekId}" part at index ${sourceIndex} in "${sectionKey}" needs a "title" or "reference".`,
+    )
+  }
+
+  const sourceId = firstString(record, ['id', 'partId', 'part_id', 'sourceId'])
+  const assignmentNumber = firstNumber(record, ['number', 'assignmentNumber', 'assignment_number'])
+
+  return {
+    id: sourceId ? `${weekId}:${sourceId}` : itemId(weekId, sectionKey, sourceIndex),
+    sourceId,
+    type: inferItemType(title),
+    title,
+    section: SECTION_NAMES[sectionKey],
+    allottedMinutes: duration,
+    assignmentNumber: assignmentNumber === undefined ? undefined : Math.trunc(assignmentNumber),
+    reference,
+    role: firstString(record, ['role', 'assignment']),
+    bibleReading: firstString(record, ['bibleReading', 'bible_reading', 'reading']),
+    songNumber: songNumber(record.song ?? record.songNumber),
+    order,
+    metadata: record,
+  }
+}
+
+function readSection(
+  week: Record<string, unknown>,
+  key: 'gems' | 'ministry' | 'living',
+): unknown[] {
+  const value = week[key]
+  if (value === undefined) {
+    return []
+  }
+  if (!Array.isArray(value)) {
+    throw new ScheduleImportError(
+      `Week "${firstString(week, ['id', 'weekId', 'date']) ?? 'unknown'}" section "${key}" must be an array.`,
+    )
+  }
+  return value
+}
+
+function readSongNumbers(root: Record<string, unknown>, week: Record<string, unknown>): unknown[] {
+  const openingKeys = ['openingSong', 'opening_song']
+  const middleKeys = ['middleSong', 'secondSong', 'middle_song', 'second_song']
+  const closingKeys = ['closingSong', 'closing_song']
+  const directSongs = [
+    firstNumber(week, openingKeys) ?? songNumber(week.openingSong ?? week.opening_song),
+    firstNumber(week, middleKeys) ?? songNumber(week.middleSong ?? week.secondSong ?? week.middle_song ?? week.second_song),
+    firstNumber(week, closingKeys) ?? songNumber(week.closingSong ?? week.closing_song),
+  ]
+  if (directSongs.some((number) => number !== undefined)) {
+    return directSongs
+  }
+
+  for (const source of [week.songs, week.songNumbers, root.songs, root.songNumbers]) {
+    if (Array.isArray(source)) {
+      return source
+    }
+    if (isRecord(source)) {
+      return [
+        source.opening ?? source.openingSong ?? source.opening_song,
+        source.middle ?? source.second ?? source.middleSong ?? source.secondSong,
+        source.closing ?? source.closingSong ?? source.closing_song,
+      ]
+    }
+  }
+
+  const month = isRecord(root.month) ? root.month : undefined
+  if (month) {
+    for (const source of [month.songs, month.songNumbers]) {
+      if (Array.isArray(source)) {
+        return source
+      }
+      if (isRecord(source)) {
+        return [
+          source.opening ?? source.openingSong ?? source.opening_song,
+          source.middle ?? source.second ?? source.middleSong ?? source.secondSong,
+          source.closing ?? source.closingSong ?? source.closing_song,
+        ]
+      }
+    }
+  }
+  return []
+}
+
+function createTimedSong(
+  weekId: string,
+  title: string,
+  number: unknown,
+  duration: number,
+  order: number,
+): TimedMeetingItem {
+  return {
+    id: `${weekId}:song:${order}`,
+    type: 'song',
+    title,
+    section: 'Meeting Songs',
+    allottedMinutes: duration,
+    songNumber: songNumber(number),
+    order,
+    metadata: { configuredDuration: true },
+  }
+}
+
+function createTimedPrayer(
+  weekId: string,
+  title: string,
+  duration: number,
+  order: number,
+): TimedMeetingItem {
+  return {
+    id: `${weekId}:prayer:${order}`,
+    type: 'prayer',
+    title,
+    section: 'Prayers',
+    allottedMinutes: duration,
+    order,
+    metadata: { configuredDuration: true },
+  }
+}
+
+export function parseMonthlySchedule(
+  input: unknown,
+  configuration: Pick<MeetingConfiguration, 'songDurationMinutes' | 'prayerDurationMinutes'>,
+): MonthlyMeetingSchedule {
+  validateConfiguredDuration('songDurationMinutes', configuration.songDurationMinutes)
+  validateConfiguredDuration('prayerDurationMinutes', configuration.prayerDurationMinutes)
+
+  if (!isRecord(input)) {
+    throw new ScheduleImportError('The schedule JSON must contain an object at its root.')
+  }
+
+  const monthRecord = isRecord(input.month) ? input.month : undefined
+  const monthValue =
+    firstString(input, ['monthName', 'month']) ??
+    firstString(monthRecord ?? {}, ['name', 'title', 'month'])
+  const year = firstNumber(input, ['year']) ?? firstNumber(monthRecord ?? {}, ['year'])
+
+  let weeksValue: unknown = input.weeks
+  if (weeksValue === undefined && Array.isArray(input.schedule)) {
+    weeksValue = input.schedule
+  }
+  if (weeksValue === undefined && monthRecord) {
+    weeksValue = monthRecord.weeks
+  }
+  if (!Array.isArray(weeksValue)) {
+    throw new ScheduleImportError('The schedule JSON must include a "weeks" array.')
+  }
+  if (weeksValue.length === 0) {
+    throw new ScheduleImportError('The schedule JSON contains no weekly programs.')
+  }
+
+  const scheduleWeeks: WeeklyMeetingProgram[] = weeksValue.map((weekValue, weekIndex) => {
+    if (!isRecord(weekValue)) {
+      throw new ScheduleImportError(`Week at index ${weekIndex} must be an object.`)
+    }
+
+    const sourceId = firstString(weekValue, ['id', 'weekId', 'week_id', 'date'])
+    const id = sourceId ?? `week-${weekIndex + 1}`
+    const title =
+      firstString(weekValue, ['title', 'name', 'week']) ??
+      firstString(weekValue, ['date']) ??
+      `Week ${weekIndex + 1}`
+    const date = firstString(weekValue, ['date', 'weekDate', 'week_date'])
+
+    const items: TimedMeetingItem[] = []
+    let order = 0
+    const songNumbers = readSongNumbers(input, weekValue)
+
+    items.push(
+      createTimedSong(id, 'Opening Song', songNumbers[0], configuration.songDurationMinutes, order++),
+      createTimedPrayer(id, 'Opening Prayer', configuration.prayerDurationMinutes, order++),
+    )
+
+    for (const sectionKey of ['gems', 'ministry', 'living'] as const) {
+      const records = readSection(weekValue, sectionKey)
+      for (const [sectionIndex, record] of records.entries()) {
+        const parsed = parseTimedPart(record, id, sectionKey, sectionIndex, order)
+        if (parsed) {
+          items.push(parsed)
+          order++
+        }
+      }
+
+      if (sectionKey === 'ministry') {
+        items.push(
+          createTimedSong(id, 'Midweek Song', songNumbers[1], configuration.songDurationMinutes, order++),
+        )
+      }
+    }
+
+    items.push(
+      createTimedSong(id, 'Closing Song', songNumbers[2], configuration.songDurationMinutes, order++),
+      createTimedPrayer(id, 'Closing Prayer', configuration.prayerDurationMinutes, order++),
+    )
+
+    return {
+      id,
+      sourceId,
+      date,
+      title,
+      items: createTimedMeetingCollection(items),
+    }
+  })
+
+  const title =
+    firstString(input, ['title', 'name']) ??
+    firstString(monthRecord ?? {}, ['title', 'name']) ??
+    [monthValue, year].filter(Boolean).join(' ')
+
+  return {
+    id:
+      firstString(input, ['id', 'monthId', 'month_id']) ??
+      ([monthValue, year].filter(Boolean).join('-') || 'monthly-schedule'),
+    title: title || 'Imported Monthly Schedule',
+    month: monthValue,
+    year,
+    weeks: scheduleWeeks,
+    metadata: input,
+  }
+}
+
+export function parseMonthlyScheduleJson(
+  jsonText: string,
+  configuration: Pick<MeetingConfiguration, 'songDurationMinutes' | 'prayerDurationMinutes'>,
+): MonthlyMeetingSchedule {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(jsonText)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'Unknown JSON parsing error'
+    throw new ScheduleImportError(`The selected file is not valid JSON: ${detail}`)
+  }
+  return parseMonthlySchedule(parsed, configuration)
+}

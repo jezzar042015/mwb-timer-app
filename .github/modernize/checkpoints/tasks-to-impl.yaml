@@ -1,0 +1,68 @@
+metadata:
+  generated: "2026-12-23"
+  source_tasks: "docs/progress.md"
+  last_updated: "2026-12-23"
+
+summary:
+  total_tasks: 1
+  completed_tasks: 1
+  in_progress_tasks: 0
+  pending_tasks: 0
+  completion_percentage: 100.0
+
+tasks:
+  - task_id: "T2.1"
+    description: "Import monthly schedule JSON and make imported weeks selectable"
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "src/domain/scheduleImport.ts"
+          changes:
+            - line_start: 1
+              line_end: 340
+              change_type: "created"
+              description: "Implemented monthly schedule parsing and validation"
+        - file: "src/stores/meetingStore.ts"
+          changes:
+            - line_start: 1
+              line_end: 80
+              change_type: "modified"
+              description: "Added import and week-selection state"
+        - file: "src/App.vue"
+          changes:
+            - line_start: 1
+              line_end: 100
+              change_type: "modified"
+              description: "Added manual JSON import and week selection UI"
+    verification:
+      build_passed: true
+      test_results:
+        command: "npm test"
+        passed: 7
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Vitest and production build pass"
+    upstream_trace:
+      plan_item: "2.1"
+      requirements: []
+      full_trace: "Phase-2 → 2.1 → T2.1"
+
+pending_tasks: []
+untracked_changes: []
+traceability_chain:
+  - chain_id: "TRACE-2.1"
+    requirement: "Monthly schedule import"
+    tasks: ["T2.1"]
+    files:
+      - "src/domain/scheduleImport.ts"
+      - "src/stores/meetingStore.ts"
+      - "src/App.vue"
+      - "src/__tests__/scheduleImport.test.ts"
+    status: "complete"
+
+validation:
+  passed: true
+  errors: []
+  warnings: []
+  blocking_issues: []

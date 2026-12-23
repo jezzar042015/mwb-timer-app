@@ -1,0 +1,32 @@
+{
+  "name": "mwb-timer",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "pinia": "^4.1.1",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vue/test-utils": "^2.6.0",
+    "@vue/tsconfig": "^0.9.1",
+    "jsdom": "^31.3.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.3"
+  }
+}

@@ -1,0 +1,36 @@
+batch_id: "B2.1"
+completed_tasks: ["T2.1"]
+blocked_tasks: []
+files_changed:
+  T2.1:
+    - file: "src/domain/scheduleImport.ts"
+      change_type: "created"
+      description: "Added monthly schedule parsing, validation, and timed-item mapping"
+    - file: "src/domain/meeting.ts"
+      change_type: "modified"
+      description: "Added monthly and timed meeting data models"
+    - file: "src/stores/meetingStore.ts"
+      change_type: "modified"
+      description: "Added imported schedule and selected-week state"
+    - file: "src/App.vue"
+      change_type: "modified"
+      description: "Added file import flow and week selector"
+    - file: "src/__tests__/scheduleImport.test.ts"
+      change_type: "created"
+      description: "Added schedule import and validation tests"
+traceability:
+  - requirement: "Monthly schedule import"
+    plan_item: "2.1"
+    task: "T2.1"
+    files: ["src/domain/scheduleImport.ts", "src/stores/meetingStore.ts", "src/App.vue"]
+    status: "completed"
+protocol_violation: false
+errors: []
+warnings: []
+test_results:
+  T2.1:
+    command: "npm test && npm run build"
+    passed: 7
+    failed: 0
+    skipped: 0
+    failures: []

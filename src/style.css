@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+:root {
+  font-family: system-ui, sans-serif;
+  color: #172033;
+  background: #f7f8fa;
+}
+
+body {
+  margin: 0;
+}
+
+.meeting-app {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.meeting-app section {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid #dce1e8;
+  border-radius: 0.5rem;
+  background: white;
+}
+
+.meeting-app label,
+.meeting-app select {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.meeting-app ol {
+  padding: 0;
+  list-style: none;
+}
+
+.meeting-app li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.meeting-app li:last-child {
+  border-bottom: 0;
+}
+
+.meeting-app li span {
+  color: #5d6675;
+  font-size: 0.9rem;
+}
+
+.error {
+  color: #b42318;
+}
