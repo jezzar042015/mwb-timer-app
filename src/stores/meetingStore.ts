@@ -1,10 +1,17 @@
 import { defineStore } from 'pinia'
-import { calculateActualTargetEnd } from '../runtime/meetingRuntime'
+import {
+  calculateActualTargetEnd,
+  calculateMeetingTotals,
+  calculateScheduledTimeline,
+  type MeetingDurationSummary,
+  type ScheduledMeetingItem,
+} from '../runtime/meetingRuntime'
 import {
   createInitialMeetingRuntimeState,
   type MeetingConfiguration,
   type MonthlyMeetingSchedule,
   type MeetingRuntimeState,
+  type WeeklyMeetingProgram,
   restoreMeetingConfiguration,
   validateMeetingConfiguration,
 } from '../domain/meeting'
@@ -46,6 +53,18 @@ function deviceTimezone(): string {
   }
 }
 
+function meetingDateForWeek(week: WeeklyMeetingProgram): string | null {
+  const date = week.date ?? week.id
+  const match = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(date)
+  if (match) {
+    return match[1]
+  }
+  if (week.date) {
+    throw new RangeError(`Week "${week.id}" date must use YYYY-MM-DD format.`)
+  }
+  return null
+}
+
 export const useMeetingStore = defineStore('meeting', {
   state: (): {
     configuration: MeetingConfiguration
@@ -63,6 +82,26 @@ export const useMeetingStore = defineStore('meeting', {
       return state.importedSchedules
         .flatMap((schedule) => schedule.weeks)
         .find((week) => week.id === state.selectedWeekId) ?? null
+    },
+    scheduledTimeline(): ScheduledMeetingItem[] | null {
+      const week = this.selectedWeek
+      if (!week) {
+        return null
+      }
+      const meetingDate = meetingDateForWeek(week)
+      return meetingDate
+        ? calculateScheduledTimeline(week.items, this.configuration, meetingDate)
+        : null
+    },
+    meetingTotals(): MeetingDurationSummary | null {
+      const week = this.selectedWeek
+      if (!week) {
+        return null
+      }
+      const meetingDate = meetingDateForWeek(week)
+      return meetingDate
+        ? calculateMeetingTotals(week.items, this.configuration, meetingDate)
+        : null
     },
   },
   actions: {

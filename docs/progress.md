@@ -184,6 +184,8 @@ This plan turns the project specification into small implementation phases. Vite
 
 ### Step 5.1: Add a Pinia runtime store
 
+**Status: Completed**
+
 - Store configuration and selected weekly program.
 - Store the active item ID.
 - Store actual start timestamps and completed state.

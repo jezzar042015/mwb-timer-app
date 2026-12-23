@@ -191,6 +191,76 @@ describe('meeting domain', () => {
     })
   })
 
+  it('derives scheduled timeline and totals from the selected week and configuration', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.updateConfiguration({
+      startTime: '19:00',
+      timezone: 'UTC',
+      songDurationMinutes: 4,
+      prayerDurationMinutes: 3,
+    })
+    store.importScheduleJson(JSON.stringify({
+      month: 'January',
+      weeks: [
+        {
+          id: '2027-01-04',
+          date: '2027-01-04',
+          title: 'Week A',
+          gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+          ministry: [],
+          living: [],
+        },
+        {
+          id: '2027-01-11',
+          date: '2027-01-11',
+          title: 'Week B',
+          gems: [{ id: 'g2', title: 'Spiritual Gems', time: 7 }],
+          ministry: [],
+          living: [],
+        },
+      ],
+      songs: [148, 30, 8],
+    }))
+
+    expect(store.scheduledTimeline?.[0].scheduledStartMs)
+      .toBe(Date.parse('2027-01-04T19:00:00.000Z'))
+    expect(store.meetingTotals?.totalPlannedMinutes).toBe(28)
+    expect(store.meetingTotals?.expectedEndMs)
+      .toBe(Date.parse('2027-01-04T19:28:00.000Z'))
+
+    store.selectWeek('2027-01-11')
+    expect(store.scheduledTimeline?.[0].scheduledStartMs)
+      .toBe(Date.parse('2027-01-11T19:00:00.000Z'))
+    expect(store.meetingTotals?.totalPlannedMinutes).toBe(25)
+
+    store.updateConfiguration({
+      ...store.configuration,
+      startTime: '20:00',
+    })
+    expect(store.meetingTotals?.expectedEndMs)
+      .toBe(Date.parse('2027-01-11T20:25:00.000Z'))
+    expect(store.selectedWeek?.items.find((item) => item.title === 'Spiritual Gems')
+      ?.allottedMinutes).toBe(7)
+  })
+
+  it('returns no derived schedule when the selected week has no calendar date', () => {
+    setActivePinia(createPinia())
+    const store = useMeetingStore()
+    store.importScheduleJson(JSON.stringify({
+      weeks: [{
+        id: 'week-without-date',
+        title: 'Undated Week',
+        gems: [{ id: 'g1', title: 'Spiritual Gems', time: 10 }],
+        ministry: [],
+        living: [],
+      }],
+    }))
+
+    expect(store.scheduledTimeline).toBeNull()
+    expect(store.meetingTotals).toBeNull()
+  })
+
   it('restores saved configuration and safely falls back for invalid values', () => {
     expect(restoreMeetingConfiguration({
       startTime: '18:15',
