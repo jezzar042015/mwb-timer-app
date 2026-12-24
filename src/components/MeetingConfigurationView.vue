@@ -25,7 +25,8 @@ watch(configurationDraft, (configuration) => {
   <section class="configuration-view" aria-labelledby="configuration-heading">
     <h2 id="configuration-heading">Meeting configuration</h2>
     <p class="configuration-intro">
-      Numbered songs use their video runtimes when available; this duration is the fallback.
+      Numbered songs use their video runtimes when available, plus a 5-second technical allowance.
+      This duration is the fallback, also with the allowance.
       Timezone must be a valid IANA timezone.
     </p>
 

@@ -74,6 +74,7 @@ const formatItemTime = (timestamp: number, item: TimedMeetingItem): string =>
     timestamp,
     meetingStore.configuration.timezone,
     !Number.isInteger(item.allottedMinutes) || timestamp % 60_000 !== 0,
+    false,
   )
 
 // Scale all bars against the same maximum so durations remain comparable.

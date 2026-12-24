@@ -109,6 +109,7 @@
       timestamp,
       meetingStore.configuration.timezone,
       includeSeconds,
+      false,
     )
   }
 

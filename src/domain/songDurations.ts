@@ -18,6 +18,8 @@ const SONG_VIDEO_DURATIONS = [
   '4:25', '4:10', '3:52', '4:10',
 ] as const
 
+export const SONG_TECHNICAL_ALLOWANCE_SECONDS = 5
+
 export function getSongDurationMinutes(songNumber: number | undefined): number | undefined {
   if (!Number.isInteger(songNumber) || songNumber === undefined || songNumber < 1) {
     return undefined

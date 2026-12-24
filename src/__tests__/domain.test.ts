@@ -364,21 +364,21 @@ describe('meeting domain', () => {
 
     expect(store.scheduledTimeline?.[0].scheduledStartMs)
       .toBe(Date.parse('2027-01-04T19:00:00.000Z'))
-    expect(store.meetingTotals?.totalPlannedMinutes).toBe(29)
+    expect(store.meetingTotals?.totalPlannedMinutes).toBeCloseTo(29.25)
     expect(store.meetingTotals?.expectedEndMs)
-      .toBe(Date.parse('2027-01-04T19:29:00.000Z'))
+      .toBe(Date.parse('2027-01-04T19:29:15.000Z'))
 
     store.selectWeek('2027-01-11')
     expect(store.scheduledTimeline?.[0].scheduledStartMs)
       .toBe(Date.parse('2027-01-11T19:00:00.000Z'))
-    expect(store.meetingTotals?.totalPlannedMinutes).toBe(26)
+    expect(store.meetingTotals?.totalPlannedMinutes).toBeCloseTo(26.25)
 
     store.updateConfiguration({
       ...store.configuration,
       startTime: '20:00',
     })
     expect(store.meetingTotals?.expectedEndMs)
-      .toBe(Date.parse('2027-01-11T20:26:00.000Z'))
+      .toBe(Date.parse('2027-01-11T20:26:15.000Z'))
     expect(store.selectedWeek?.items.find((item) => item.title === 'Spiritual Gems')
       ?.allottedMinutes).toBe(7)
   })
@@ -416,7 +416,7 @@ describe('meeting domain', () => {
       .find((item) => item.title === '4. Congregation Bible Study')
 
     expect(publishedStudy?.allottedMinutes).toBe(30)
-    expect(adjustedStudy?.allottedMinutes).toBe(26.5)
+    expect(adjustedStudy?.allottedMinutes).toBe(26.25)
     expect(adjustedStudy?.scheduleAdjustment?.originalMinutes).toBe(30)
     expect(store.meetingTotals?.totalPlannedMinutes).toBe(105)
     expect(store.meetingTotals?.exceedsLimit).toBe(false)
@@ -459,15 +459,15 @@ describe('meeting domain', () => {
     expect(
       (firstAssignment?.scheduleAdjustment?.originalMinutes ?? 0)
       - (firstAssignment?.allottedMinutes ?? 0),
-    ).toBeCloseTo(6.5 / 3)
+    ).toBeCloseTo(2.25)
     expect(
       (bibleReading?.scheduleAdjustment?.originalMinutes ?? 0)
       - (bibleReading?.allottedMinutes ?? 0),
-    ).toBeCloseTo(6.5 / 3)
+    ).toBeCloseTo(2.25)
     expect(
       (ministryAssignment?.scheduleAdjustment?.originalMinutes ?? 0)
       - (ministryAssignment?.allottedMinutes ?? 0),
-    ).toBeCloseTo(6.5 / 3)
+    ).toBeCloseTo(2.25)
     expect(store.meetingTotals?.totalPlannedMinutes).toBeCloseTo(105)
     expect(store.meetingTotals?.exceedsLimit).toBe(false)
   })
@@ -508,7 +508,7 @@ describe('meeting domain', () => {
         .toBe(Date.parse('2026-12-23T08:10:30.000Z'))
       store.startItem(scheduledItem.item.id, scheduledItem.scheduledEndMs, Date.now())
       expect(store.runtime.targetEndTimes[scheduledItem.item.id])
-        .toBe(Date.parse('2026-12-23T08:13:00.000Z'))
+        .toBe(Date.parse('2026-12-23T08:13:05.000Z'))
     } finally {
       now.mockRestore()
     }
@@ -561,9 +561,9 @@ describe('meeting domain', () => {
       const restoredStore = useMeetingStore()
 
       expect(restoredStore.runtime.scheduledEndTimes[itemId])
-        .toBe(Date.parse('2026-12-23T08:14:30.000Z'))
+        .toBe(Date.parse('2026-12-23T08:14:35.000Z'))
       expect(restoredStore.runtime.targetEndTimes[itemId])
-        .toBe(Date.parse('2026-12-23T08:13:00.000Z'))
+        .toBe(Date.parse('2026-12-23T08:13:05.000Z'))
       expect(restoredStore.persistenceError).toBeNull()
     } finally {
       now.mockRestore()

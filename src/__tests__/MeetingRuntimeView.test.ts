@@ -54,8 +54,8 @@ describe('meeting runtime view', () => {
 
     expect(wrapper.get('h2').text()).toBe('Spiritual Gems')
     expect(wrapper.text()).toContain('Assignment 2')
-    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:08 PM')
-    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:18 PM')
+    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:08:05')
+    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:18:05')
     expect(wrapper.get('[data-testid="actual-start"]').text()).toBe('Not started')
     expect(wrapper.get('[data-testid="target-end"]').text()).toBe('Not started')
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('--:--')
@@ -145,8 +145,8 @@ describe('meeting runtime view', () => {
 
     expect(wrapper.get('.runtime-duration').text()).toBe('30 sec allotted')
     expect(wrapper.get('.runtime-view').classes()).toContain('is-chairman-item')
-    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:07:30 PM')
-    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:08:00 PM')
+    expect(wrapper.get('[data-testid="scheduled-start"]').text()).toBe('07:07:35')
+    expect(wrapper.get('[data-testid="scheduled-end"]').text()).toBe('07:08:05')
     wrapper.unmount()
   })
 
@@ -186,7 +186,7 @@ describe('meeting runtime view', () => {
       name: 'on-time',
       actualStartOffsetMs: 0,
       nowOffsetMs: 0,
-      targetEnd: '07:18 PM',
+      targetEnd: '07:18:05',
       remaining: '10:00',
       status: 'ongoing',
     },
@@ -194,7 +194,7 @@ describe('meeting runtime view', () => {
       name: 'late',
       actualStartOffsetMs: 5 * 60_000,
       nowOffsetMs: 5 * 60_000,
-      targetEnd: '07:18 PM',
+      targetEnd: '07:18:05',
       remaining: '05:00',
       status: 'ongoing',
     },
@@ -202,7 +202,7 @@ describe('meeting runtime view', () => {
       name: 'early',
       actualStartOffsetMs: -5 * 60_000,
       nowOffsetMs: -5 * 60_000,
-      targetEnd: '07:13 PM',
+      targetEnd: '07:13:05',
       remaining: '10:00',
       status: 'ongoing',
     },
@@ -210,7 +210,7 @@ describe('meeting runtime view', () => {
       name: 'overtime',
       actualStartOffsetMs: 5 * 60_000,
       nowOffsetMs: 10 * 60_000 + 5_000,
-      targetEnd: '07:18 PM',
+      targetEnd: '07:18:05',
       remaining: '-00:05',
       status: 'overtime',
     },
@@ -232,7 +232,7 @@ describe('meeting runtime view', () => {
         minute: '2-digit',
         second: actualStartMs % 60_000 === 0 ? undefined : '2-digit',
         hourCycle: 'h12',
-      }).format(new Date(actualStartMs)))
+      }).format(new Date(actualStartMs)).replace(/ (AM|PM)$/, ''))
     expect(wrapper.get('[data-testid="target-end"]').text()).toBe(targetEnd)
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe(remaining)
     if (status === 'overtime') {
@@ -254,12 +254,12 @@ describe('meeting runtime view', () => {
     })
 
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('10:00')
-    expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:00 PM')
+    expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:05')
     expect(wrapper.get('[data-testid="actual-time-used"]').text()).toBe('0s')
     vi.advanceTimersByTime(1000)
     await nextTick()
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('09:59')
-    expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:01 PM')
+    expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:06')
     expect(wrapper.get('[data-testid="actual-time-used"]').text()).toBe('1s')
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
     wrapper.unmount()

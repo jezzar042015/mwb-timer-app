@@ -322,7 +322,7 @@ onUnmounted(() => {
 }
 
 .meeting-app.has-meeting-time-chip {
-  padding-top: 4rem;
+  padding-top: 1rem;
 }
 
 .meeting-time-chip {

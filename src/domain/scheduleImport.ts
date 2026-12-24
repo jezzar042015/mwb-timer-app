@@ -5,7 +5,10 @@ import type {
   WeeklyMeetingProgram,
 } from './meeting'
 import { createTimedMeetingCollection } from './meeting'
-import { getSongDurationMinutes } from './songDurations'
+import {
+  getSongDurationMinutes,
+  SONG_TECHNICAL_ALLOWANCE_SECONDS,
+} from './songDurations'
 
 export class ScheduleImportError extends Error {
   constructor(message: string) {
@@ -244,7 +247,8 @@ function createTimedSong(
     type: 'song',
     title,
     section: 'Meeting Songs',
-    allottedMinutes: videoDuration ?? duration,
+    allottedMinutes:
+      (videoDuration ?? duration) + SONG_TECHNICAL_ALLOWANCE_SECONDS / 60,
     songNumber: songNumberValue,
     order,
     metadata: videoDuration === undefined

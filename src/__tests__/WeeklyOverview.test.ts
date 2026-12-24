@@ -107,7 +107,7 @@ describe('weekly meeting overview', () => {
         "Chairman's Introduction: Local Needs",
       ])
     expect(wrapper.findAll('.overview-item')[1].text())
-      .toContain('07:00:30 PM – 07:04:24 PM')
+      .toContain('07:00:30 – 07:04:29')
     expect(wrapper.findAll('.overview-item')[2].classes()).toContain('is-running')
     expect(wrapper.findAll('.overview-item')[2].attributes('data-running')).toBe('true')
     expect(wrapper.findAll('.overview-item')[2].get('.item-select').attributes('aria-current'))
@@ -124,9 +124,9 @@ describe('weekly meeting overview', () => {
     expect(statuses).toContain('upcoming')
 
     expect(wrapper.text()).toContain('46 min')
-    expect(wrapper.text()).toContain('07:46 PM')
-    expect(wrapper.text()).toContain('08:45 PM')
-    expect(wrapper.text()).toContain('58 min 30 sec remaining before the 105-minute limit.')
+    expect(wrapper.text()).toContain('07:46')
+    expect(wrapper.text()).toContain('08:45')
+    expect(wrapper.text()).toContain('58 min 15 sec remaining before the 105-minute limit.')
     expect(wrapper.text()).toContain('30 sec')
 
     await wrapper.get('button[aria-label="Open runtime view for Psalm 83:18"]').trigger('click')
@@ -318,7 +318,7 @@ describe('weekly meeting overview', () => {
     })
 
     expect(wrapper.get('[role="alert"]').text())
-      .toContain('Over the 105-minute limit by 34 min.')
+      .toContain('Over the 105-minute limit by 34 min 15 sec.')
     expect(schedule.weeks[0].items.find((item) => item.title === 'Long Assignment')
       ?.allottedMinutes).toBe(120)
     wrapper.unmount()
@@ -362,7 +362,7 @@ describe('weekly meeting overview', () => {
     })
 
     expect(wrapper.text()).toContain('Planned duration105 min')
-    expect(wrapper.text()).toContain('26 min 30 sec')
+    expect(wrapper.text()).toContain('26 min 15 sec')
     expect(wrapper.text()).toContain('Adjusted from 30 min to fit the 105-minute limit')
     expect(wrapper.text()).toContain('Program matches the 105-minute limit.')
     wrapper.unmount()

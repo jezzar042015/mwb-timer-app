@@ -17,6 +17,7 @@ import {
   validateMeetingConfiguration,
 } from '../domain/meeting'
 import { parseMonthlySchedule, parseMonthlyScheduleJson } from '../domain/scheduleImport'
+import { SONG_TECHNICAL_ALLOWANCE_SECONDS } from '../domain/songDurations'
 
 export const MEETING_CONFIGURATION_STORAGE_KEY = 'mwb-timer.meeting-configuration'
 export const MEETING_PROGRAMS_STORAGE_KEY = 'mwb-timer.imported-programs'
@@ -456,7 +457,11 @@ export const useMeetingStore = defineStore('meeting', {
           return item
         }
         if (item.type === 'song') {
-          return { ...item, allottedMinutes: state.configuration.songDurationMinutes }
+          return {
+            ...item,
+            allottedMinutes:
+              state.configuration.songDurationMinutes + SONG_TECHNICAL_ALLOWANCE_SECONDS / 60,
+          }
         }
         if (item.type === 'prayer') {
           return { ...item, allottedMinutes: state.configuration.prayerDurationMinutes }
