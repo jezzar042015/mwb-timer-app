@@ -25,6 +25,7 @@
   const meetingStore = useMeetingStore()
   const actionError = ref('')
   const actionFeedback = ref('')
+  const resetConfirmationOpen = ref(false)
   let touchStartX: number | null = null
   let touchStartY: number | null = null
   const itemIndex = computed(() =>
@@ -67,6 +68,16 @@
   const isActive = computed(() =>
     meetingStore.runtime.isRunning
     && meetingStore.runtime.activeItemId === props.itemId,
+  )
+  const isAnotherItemRunning = computed(() =>
+    meetingStore.runtime.isRunning
+    && meetingStore.runtime.activeItemId !== props.itemId,
+  )
+  const nextScheduledEndMs = computed(() =>
+    nextItem.value
+      ? props.timeline?.find((entry) => entry.item.id === nextItem.value?.id)
+        ?.scheduledEndMs
+      : undefined,
   )
 
   // Open a selected adjacent meeting part.
@@ -135,47 +146,79 @@
     }
   }
 
-  // Finish timing this meeting item and surface any action error.
-  const finishItem = (): void => {
+  // Stop the current timer by marking this meeting part complete.
+  const stopItem = (): void => {
     actionError.value = ''
     actionFeedback.value = ''
     try {
       meetingStore.finishItem(props.itemId)
-      actionFeedback.value = 'Part marked complete.'
+      actionFeedback.value = 'Part finished. Start the next part or continue this one.'
     } catch (error) {
       actionError.value = error instanceof Error
         ? error.message
-        : 'Could not finish this item.'
+        : 'Could not stop this item.'
     }
   }
 
-  // Undo a mistaken start and surface any action error.
-  const undoStartItem = (): void => {
+  // Ask before clearing the current item's recorded start time.
+  const requestItemReset = (): void => {
+    actionError.value = ''
+    actionFeedback.value = ''
+    resetConfirmationOpen.value = true
+  }
+
+  // Close the current item's reset confirmation.
+  const cancelItemReset = (): void => {
+    resetConfirmationOpen.value = false
+  }
+
+  // Clear the current item's timing after confirmation.
+  const confirmItemReset = (): void => {
     actionError.value = ''
     actionFeedback.value = ''
     try {
       meetingStore.undoStartItem(props.itemId)
-      actionFeedback.value = 'Timer start undone.'
+      resetConfirmationOpen.value = false
+      actionFeedback.value = 'Timer reset.'
     } catch (error) {
       actionError.value = error instanceof Error
         ? error.message
-        : 'Could not undo the item start.'
+        : 'Could not reset this item.'
     }
   }
 
-  // Advance the meeting runtime to the next item.
-  const proceedToNextItem = (): void => {
+  // Resume a just-finished part if Stop was tapped by mistake.
+  const resumeItem = (): void => {
     actionError.value = ''
     actionFeedback.value = ''
     try {
+      meetingStore.resumeItem(props.itemId)
+      actionFeedback.value = 'Timer continued.'
+    } catch (error) {
+      actionError.value = error instanceof Error
+        ? error.message
+        : 'Could not continue this item.'
+    }
+  }
+
+  // Start the next scheduled part after finishing the current one.
+  const startNextItem = (): void => {
+    actionError.value = ''
+    actionFeedback.value = ''
+    if (nextScheduledEndMs.value === undefined) {
+      actionError.value = 'Cannot start the next item because its scheduled end time is unavailable.'
+      return
+    }
+    try {
       const nextItemId = meetingStore.proceedToNextItem(props.itemId)
       if (nextItemId) {
+        meetingStore.startItem(nextItemId, nextScheduledEndMs.value, Date.now())
         emit('openItem', nextItemId)
       }
     } catch (error) {
       actionError.value = error instanceof Error
         ? error.message
-        : 'Could not proceed to the next item.'
+        : 'Could not start the next item.'
     }
   }
 
@@ -254,30 +297,136 @@
         </span>
       </section>
 
-      <div class="runtime-actions">
-        <button v-if="actualStartMs === undefined && !isCompleted" class="primary-action" type="button"
-          aria-label="Start item" :disabled="scheduledEndMs === undefined" @click="startItem">
-          Start
+      <div class="runtime-actions" role="group" aria-label="Meeting part controls">
+        <button
+          class="runtime-control"
+          type="button"
+          :disabled="!previousItem"
+          :aria-label="previousItem ? `Previous part: ${previousItem.title}` : 'Previous part (first part)'"
+          title="Previous part"
+          @click="openAdjacentItem(previousItem?.id)"
+        >
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
         </button>
-        <button v-if="actualStartMs !== undefined && !isCompleted" class="primary-action"
-          type="button" aria-label="Finish item"
-          @click="finishItem">
-          Finish
+
+        <button
+          v-if="actualStartMs === undefined && !isCompleted"
+          class="runtime-control runtime-control-primary"
+          type="button"
+          aria-label="Start item"
+          title="Start item"
+          :disabled="scheduledEndMs === undefined || isAnotherItemRunning"
+          @click="startItem"
+        >
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7Z" fill="currentColor" stroke="none" />
+          </svg>
         </button>
-        <button v-if="isActive && actualStartMs !== undefined && !isCompleted" type="button" aria-label="Undo start"
-          @click="undoStartItem">
-          Undo start
-        </button>
-        <button v-if="isCompleted && nextItem" class="primary-action"
-          type="button" aria-label="Proceed to next item"
-          @click="proceedToNextItem">
-          Proceed to next item
+
+        <template v-if="isActive && actualStartMs !== undefined && !isCompleted">
+          <button
+            class="runtime-control runtime-control-primary"
+            type="button"
+            aria-label="Stop item"
+            title="Stop item"
+            @click="stopItem"
+          >
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+              <rect x="7" y="7" width="10" height="10" rx="1" />
+            </svg>
+          </button>
+          <button
+            class="runtime-control"
+            type="button"
+            aria-label="Reset current item"
+            title="Reset current item"
+            @click="requestItemReset"
+          >
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+              <path d="M20 7v5h-5" />
+              <path d="M19 12a7 7 0 1 1-2-4.9L20 12" />
+            </svg>
+          </button>
+        </template>
+
+        <template v-if="isCompleted && !isAnotherItemRunning">
+          <button
+            v-if="nextItem"
+            class="runtime-control runtime-control-primary"
+            type="button"
+            aria-label="Start next item"
+            title="Start next item"
+            :disabled="nextScheduledEndMs === undefined"
+            @click="startNextItem"
+          >
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+              <path d="M5 5v14l10-7Z" fill="currentColor" stroke="none" />
+              <path d="M19 5v14" />
+            </svg>
+          </button>
+          <button
+            class="runtime-control"
+            type="button"
+            aria-label="Continue current item"
+            title="Continue current item"
+            @click="resumeItem"
+          >
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7Z" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        </template>
+
+        <button
+          class="runtime-control"
+          type="button"
+          :disabled="!nextItem"
+          :aria-label="nextItem ? `Next part: ${nextItem.title}` : 'Next part (last part)'"
+          title="Next part"
+          @click="openAdjacentItem(nextItem?.id)"
+        >
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
         </button>
       </div>
+      <p class="part-count" aria-live="polite">Part {{ itemIndex + 1 }} of {{ week.items.length }}</p>
+
+      <div
+        v-if="resetConfirmationOpen"
+        class="reset-confirmation"
+        role="group"
+        aria-labelledby="reset-current-heading"
+        aria-describedby="reset-current-description"
+      >
+        <h3 id="reset-current-heading">Reset this timer?</h3>
+        <p id="reset-current-description">
+          This clears the current part's start time so it can be started again.
+        </p>
+        <div class="reset-confirmation-actions">
+          <button type="button" aria-label="Cancel timer reset" @click="cancelItemReset">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="confirm-reset-button"
+            aria-label="Confirm timer reset"
+            @click="confirmItemReset"
+          >
+            Reset timer
+          </button>
+        </div>
+      </div>
+
       <p v-if="actionFeedback" class="action-feedback" role="status" aria-live="polite">
         {{ actionFeedback }}
       </p>
       <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+      <p v-if="isAnotherItemRunning" class="action-hint" role="status">
+        Another meeting part is currently running.
+      </p>
       <p v-if="actualStartMs === undefined && scheduledEndMs === undefined" class="action-hint">
         This item cannot be started until a scheduled end time is available.
       </p>
@@ -322,26 +471,6 @@
           </dl>
         </div>
       </div>
-
-      <nav class="part-navigation" aria-label="Meeting part navigation">
-        <button
-          type="button"
-          :disabled="!previousItem"
-          :aria-label="previousItem ? `Previous part: ${previousItem.title}` : 'Previous part (first part)'"
-          @click="openAdjacentItem(previousItem?.id)"
-        >
-          Previous
-        </button>
-        <span aria-live="polite">Part {{ itemIndex + 1 }} of {{ week.items.length }}</span>
-        <button
-          type="button"
-          :disabled="!nextItem"
-          :aria-label="nextItem ? `Next part: ${nextItem.title}` : 'Next part (last part)'"
-          @click="openAdjacentItem(nextItem?.id)"
-        >
-          Next
-        </button>
-      </nav>
 
       <section v-if="nextItem" class="next-item" aria-label="Next meeting item">
         <h3>Next item</h3>
@@ -402,90 +531,120 @@
   .runtime-actions
   {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: clamp(0.25rem, 2vw, 0.6rem);
     width: 100%;
   }
 
-  .part-navigation
+  .runtime-control
   {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-  }
-
-  .part-navigation span
-  {
-    color: #646464;
-    font-size: 0.9rem;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-  }
-
-  .part-navigation button
-  {
-    min-height: 2.75rem;
-    padding: 0.5rem 0.75rem;
+    flex: 0 0 2.75rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
     border: 1px solid #c9c9c9;
-    border-radius: 999px;
+    border-radius: 50%;
     background: white;
     color: #171717;
-    font: inherit;
-    font-weight: 600;
+    place-items: center;
     cursor: pointer;
   }
 
-  .part-navigation button:last-child
+  .runtime-control svg
   {
-    justify-self: end;
+    width: 1.35rem;
+    height: 1.35rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
   }
 
-  .part-navigation button:focus-visible
+  .runtime-control:focus-visible,
+  .reset-confirmation-actions button:focus-visible
   {
     outline: 3px solid #171717;
     outline-offset: 2px;
   }
 
-  .part-navigation button:disabled
+  .runtime-control:disabled
   {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: 0.4;
   }
 
-  .runtime-actions button
-  {
-    flex: 1 1 8rem;
-    min-width: 7rem;
-    min-height: 2.75rem;
-    padding: 0.65rem 1rem;
-    border: 1px solid #c9c9c9;
-    border-radius: 999px;
-    background: white;
-    color: #171717;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .runtime-actions button:focus-visible
-  {
-    outline: 3px solid #171717;
-    outline-offset: 2px;
-  }
-
-  .runtime-actions button:disabled
-  {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
-
-  .runtime-actions .primary-action
+  .runtime-control-primary
   {
     border-color: #171717;
     background: #171717;
     color: white;
+  }
+
+  .part-count
+  {
+    justify-self: center;
+    color: #646464;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .reset-confirmation
+  {
+    display: grid;
+    gap: 0.75rem;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.85rem;
+    border: 1px solid #c9c9c9;
+    border-radius: 0.85rem;
+    background: #f1f1f1;
+  }
+
+  .reset-confirmation h3,
+  .reset-confirmation p
+  {
+    margin: 0;
+  }
+
+  .reset-confirmation h3
+  {
+    font-size: 1rem;
+  }
+
+  .reset-confirmation p
+  {
+    line-height: 1.5;
+  }
+
+  .reset-confirmation-actions
+  {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .reset-confirmation-actions button
+  {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.85rem;
+    border: 1px solid #c9c9c9;
+    border-radius: 999px;
+    background: white;
+    color: #171717;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .reset-confirmation-actions .confirm-reset-button
+  {
+    border-color: #171717;
+    background: #171717;
+    color: white;
+    font-weight: 700;
   }
 
   .action-error
@@ -697,15 +856,11 @@
 
   @media (max-width: 24rem)
   {
-    .part-navigation
+    .runtime-control
     {
-      gap: 0.4rem;
-    }
-
-    .part-navigation button
-    {
-      padding-right: 0.55rem;
-      padding-left: 0.55rem;
+      flex-basis: 2.5rem;
+      width: 2.5rem;
+      height: 2.5rem;
     }
   }
 </style>

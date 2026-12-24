@@ -106,6 +106,9 @@ function restoreRuntimeSnapshot(
 
   const { runtime } = value
   const actualStartTimes = runtime.actualStartTimes
+  const actualEndTimes = runtime.actualEndTimes === undefined
+    ? {}
+    : runtime.actualEndTimes
   const scheduledEndTimes = runtime.scheduledEndTimes
   const targetEndTimes = runtime.targetEndTimes
   const completedItemIds = runtime.completedItemIds
@@ -113,6 +116,7 @@ function restoreRuntimeSnapshot(
     typeof runtime.isRunning !== 'boolean'
     || !(typeof runtime.activeItemId === 'string' || runtime.activeItemId === null)
     || !isNumberMap(actualStartTimes)
+    || !isNumberMap(actualEndTimes)
     || !isNumberMap(scheduledEndTimes)
     || !isNumberMap(targetEndTimes)
     || !isStringArray(completedItemIds)
@@ -132,12 +136,17 @@ function restoreRuntimeSnapshot(
     .find((week) => week.id === selectedWeekId)
   const itemIds = new Set(selectedWeek?.items.map((item) => item.id) ?? [])
   const startedItemIds = Object.keys(actualStartTimes).sort()
+  const endedItemIds = Object.keys(actualEndTimes)
   const scheduledEndItemIds = Object.keys(scheduledEndTimes).sort()
   const targetEndItemIds = Object.keys(targetEndTimes).sort()
 
   if (
     (selectedWeekId !== null && !selectedWeek)
     || startedItemIds.some((itemId) => !itemIds.has(itemId))
+    || endedItemIds.some((itemId) =>
+      !itemIds.has(itemId)
+      || !completedItemIds.includes(itemId)
+      || actualStartTimes[itemId] === undefined)
     || completedItemIds.some((itemId) => !itemIds.has(itemId))
     || startedItemIds.join('\0') !== scheduledEndItemIds.join('\0')
     || startedItemIds.join('\0') !== targetEndItemIds.join('\0')
@@ -216,6 +225,7 @@ function restoreRuntimeSnapshot(
       isRunning: runtime.isRunning,
       activeItemId: runtime.activeItemId,
       actualStartTimes: { ...actualStartTimes },
+      actualEndTimes: { ...actualEndTimes },
       scheduledEndTimes: restoredScheduledEndTimes,
       targetEndTimes: restoredTargetEndTimes,
       completedItemIds: [...completedItemIds],
@@ -627,6 +637,7 @@ export const useMeetingStore = defineStore('meeting', {
       }
 
       delete this.runtime.actualStartTimes[itemId]
+      delete this.runtime.actualEndTimes[itemId]
       delete this.runtime.scheduledEndTimes[itemId]
       delete this.runtime.targetEndTimes[itemId]
       this.runtime.activeItemId = null
@@ -636,7 +647,7 @@ export const useMeetingStore = defineStore('meeting', {
         runtime: this.runtime,
       })
     },
-    finishItem(itemId: string) {
+    finishItem(itemId: string, finishedAtMs = Date.now()) {
       if (!this.selectedWeek?.items.some((item) => item.id === itemId)) {
         throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)
       }
@@ -644,12 +655,40 @@ export const useMeetingStore = defineStore('meeting', {
         throw new Error(`Meeting item "${itemId}" has not been started.`)
       }
       if (!this.runtime.completedItemIds.includes(itemId)) {
+        if (!Number.isFinite(finishedAtMs)) {
+          throw new RangeError('Actual end timestamp must be finite.')
+        }
+        this.runtime.actualEndTimes[itemId] = finishedAtMs
         this.runtime.completedItemIds.push(itemId)
       }
       if (this.runtime.activeItemId === itemId) {
         this.runtime.activeItemId = null
         this.runtime.isRunning = false
       }
+      this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+        selectedWeekId: this.selectedWeekId,
+        runtime: this.runtime,
+      })
+    },
+    resumeItem(itemId: string) {
+      if (!this.selectedWeek?.items.some((item) => item.id === itemId)) {
+        throw new Error(`Meeting item "${itemId}" was not found in the selected week.`)
+      }
+      if (!this.runtime.completedItemIds.includes(itemId)) {
+        throw new Error(`Meeting item "${itemId}" has not been finished.`)
+      }
+      if (this.runtime.isRunning && this.runtime.activeItemId !== itemId) {
+        throw new Error('Another meeting item is already running.')
+      }
+      if (this.runtime.actualStartTimes[itemId] === undefined) {
+        throw new Error(`Meeting item "${itemId}" has no recorded start time.`)
+      }
+
+      this.runtime.completedItemIds = this.runtime.completedItemIds
+        .filter((completedItemId) => completedItemId !== itemId)
+      delete this.runtime.actualEndTimes[itemId]
+      this.runtime.activeItemId = itemId
+      this.runtime.isRunning = true
       this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
         selectedWeekId: this.selectedWeekId,
         runtime: this.runtime,

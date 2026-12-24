@@ -9,6 +9,7 @@ export interface MeetingRuntimeState {
   isRunning: boolean
   activeItemId: string | null
   actualStartTimes: Record<string, number>
+  actualEndTimes: Record<string, number>
   scheduledEndTimes: Record<string, number>
   targetEndTimes: Record<string, number>
   completedItemIds: string[]
@@ -87,6 +88,7 @@ export function createInitialMeetingRuntimeState(): MeetingRuntimeState {
     isRunning: false,
     activeItemId: null,
     actualStartTimes: {},
+    actualEndTimes: {},
     scheduledEndTimes: {},
     targetEndTimes: {},
     completedItemIds: [],

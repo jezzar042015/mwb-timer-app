@@ -22,7 +22,7 @@ body {
   min-height: 100vh;
   box-sizing: border-box;
   margin: 1.5rem auto;
-  padding: 1.25rem;
+  padding: 1.25rem 1.25rem calc(1.25rem + 5rem + env(safe-area-inset-bottom, 0px));
   border-radius: 1.25rem;
   background: var(--app-canvas);
   box-shadow: 0 0.75rem 2.5rem rgb(0 0 0 / 12%);
@@ -65,7 +65,7 @@ body {
     max-width: none;
     min-height: 100dvh;
     margin: 0;
-    padding: 1rem;
+    padding: 1rem 1rem calc(1rem + 5rem + env(safe-area-inset-bottom, 0px));
     border-radius: 0;
     box-shadow: none;
   }

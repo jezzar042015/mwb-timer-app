@@ -46,6 +46,8 @@ describe('meeting runtime view', () => {
 
   it('shows scheduled details and an idle countdown before an item starts', () => {
     const { week, timeline, item } = createRuntimeProgram()
+    const previousItem = week.items[week.items.findIndex((entry) => entry.id === item.id) - 1]
+    const nextItem = week.items[week.items.findIndex((entry) => entry.id === item.id) + 1]
     const wrapper = mount(MeetingRuntimeView, {
       props: { week, timeline, itemId: item.id },
     })
@@ -61,8 +63,11 @@ describe('meeting runtime view', () => {
     const markup = wrapper.get('.runtime-view').html()
     expect(wrapper.get('.runtime-title').classes()).toContain('runtime-title')
     expect(markup.indexOf('countdown-panel')).toBeLessThan(markup.indexOf('runtime-actions'))
-    expect(markup.indexOf('runtime-actions')).toBeLessThan(markup.indexOf('timing-details'))
-    expect(markup.indexOf('timing-details')).toBeLessThan(markup.indexOf('part-navigation'))
+    expect(markup.indexOf('runtime-actions')).toBeLessThan(markup.indexOf('part-count'))
+    expect(markup.indexOf('part-count')).toBeLessThan(markup.indexOf('timing-details'))
+    expect(wrapper.get(`button[aria-label="Previous part: ${previousItem.title}"]`).text()).toBe('')
+    expect(wrapper.get(`button[aria-label="Next part: ${nextItem.title}"]`)
+      .find('svg').attributes('aria-hidden')).toBe('true')
     wrapper.unmount()
   })
 
@@ -99,7 +104,7 @@ describe('meeting runtime view', () => {
     wrapper.unmount()
   })
 
-  it('provides visible part navigation with disabled program boundaries', async () => {
+  it('provides icon-only part navigation with disabled program boundaries', async () => {
     const { week, timeline } = createRuntimeProgram()
     const firstItem = week.items[0]
     const secondItem = week.items[1]
@@ -108,8 +113,9 @@ describe('meeting runtime view', () => {
       props: { week, timeline, itemId: firstItem.id },
     })
 
-    expect(wrapper.get('nav[aria-label="Meeting part navigation"]').text())
-      .toContain(`Part 1 of ${week.items.length}`)
+    expect(wrapper.get('.part-count').text()).toBe(`Part 1 of ${week.items.length}`)
+    expect(wrapper.get('.runtime-actions').attributes('role')).toBe('group')
+    expect(wrapper.get('button[aria-label="Next part: ' + secondItem.title + '"]').text()).toBe('')
     expect(wrapper.get('button[aria-label="Previous part (first part)"]').attributes('disabled'))
       .toBeDefined()
     await wrapper.get('button[aria-label="Next part: ' + secondItem.title + '"]').trigger('click')
@@ -257,7 +263,7 @@ describe('meeting runtime view', () => {
     wrapper.unmount()
   })
 
-  it('undoes a mistaken start and lets the item be started again', async () => {
+  it('confirms resetting a running item and lets it be started again', async () => {
     vi.useFakeTimers()
     const { store, week, timeline, item, scheduledItem } = createRuntimeProgram()
     vi.setSystemTime(scheduledItem.scheduledStartMs)
@@ -266,20 +272,27 @@ describe('meeting runtime view', () => {
     })
 
     await wrapper.get('button[aria-label="Start item"]').trigger('click')
-    expect(wrapper.find('button[aria-label="Undo start"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Finish item"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Stop item"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Reset current item"]').exists()).toBe(true)
+    const startedAtMs = store.runtime.actualStartTimes[item.id]
 
-    await wrapper.get('button[aria-label="Undo start"]').trigger('click')
+    await wrapper.get('button[aria-label="Reset current item"]').trigger('click')
+    expect(wrapper.find('.reset-confirmation').exists()).toBe(true)
+    await wrapper.get('button[aria-label="Cancel timer reset"]').trigger('click')
+    expect(store.runtime.actualStartTimes[item.id]).toBe(startedAtMs)
+
+    await wrapper.get('button[aria-label="Reset current item"]').trigger('click')
+    await wrapper.get('button[aria-label="Confirm timer reset"]').trigger('click')
 
     expect(store.runtime.isRunning).toBe(false)
-    expect(wrapper.get('[role="status"]').text()).toBe('Timer start undone.')
+    expect(wrapper.get('[role="status"]').text()).toBe('Timer reset.')
     expect(store.runtime.activeItemId).toBeNull()
     expect(store.runtime.actualStartTimes[item.id]).toBeUndefined()
     expect(store.runtime.scheduledEndTimes[item.id]).toBeUndefined()
     expect(store.runtime.targetEndTimes[item.id]).toBeUndefined()
     expect(store.runtime.completedItemIds).not.toContain(item.id)
-    expect(wrapper.find('button[aria-label="Undo start"]').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="Finish item"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Stop item"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Reset current item"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Start item"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('--:--')
 
@@ -289,7 +302,7 @@ describe('meeting runtime view', () => {
     wrapper.unmount()
   })
 
-  it('starts once, finishes explicitly, and opens the next item without shifting its schedule', async () => {
+  it('stops a part and offers recovery or starting the next scheduled item', async () => {
     vi.useFakeTimers()
     const { store, week, timeline, item, scheduledItem } = createRuntimeProgram()
     const actualStartMs = scheduledItem.scheduledStartMs + 2 * 60_000
@@ -309,28 +322,54 @@ describe('meeting runtime view', () => {
     expect(store.runtime.actualStartTimes[item.id]).toBe(actualStartMs)
     expect(targetEndMs).toBe(scheduledItem.scheduledEndMs)
     expect(wrapper.findAll('button[aria-label="Start item"]')).toHaveLength(0)
-    expect(wrapper.findAll('button[aria-label="Finish item"]')).toHaveLength(1)
+    expect(wrapper.findAll('button[aria-label="Stop item"]')).toHaveLength(1)
 
     expect(store.startItem(item.id, scheduledItem.scheduledEndMs, actualStartMs + 60_000))
       .toBe(actualStartMs)
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
 
-    await wrapper.get('button[aria-label="Finish item"]').trigger('click')
+    await wrapper.get('button[aria-label="Stop item"]').trigger('click')
     expect(store.runtime.completedItemIds).toContain(item.id)
-    expect(wrapper.get('[role="status"]').text()).toBe('Part marked complete.')
+    expect(wrapper.get('[role="status"]').text())
+      .toBe('Part finished. Start the next part or continue this one.')
     expect(wrapper.get('[data-status]').attributes('data-status')).toBe('completed')
-    expect(wrapper.findAll('button[aria-label="Proceed to next item"]')).toHaveLength(1)
+    expect(wrapper.find('button[aria-label="Continue current item"]').exists()).toBe(true)
 
     const nextItemId = week.items[week.items.findIndex((entry) => entry.id === item.id) + 1].id
-    await wrapper.get('button[aria-label="Proceed to next item"]').trigger('click')
+    vi.setSystemTime(actualStartMs + 60_000)
+    await wrapper.get('button[aria-label="Start next item"]').trigger('click')
     expect(wrapper.emitted('openItem')).toEqual([[nextItemId]])
     expect(store.runtime.activeItemId).toBe(nextItemId)
+    expect(store.runtime.isRunning).toBe(true)
+    expect(store.runtime.actualStartTimes[nextItemId]).toBe(actualStartMs + 60_000)
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
     expect(timeline.map((entry) => ({
       id: entry.item.id,
       start: entry.scheduledStartMs,
       end: entry.scheduledEndMs,
     }))).toEqual(scheduleBefore)
+    wrapper.unmount()
+  })
+
+  it('continues the current part if Stop was tapped by mistake', async () => {
+    vi.useFakeTimers()
+    const { store, week, timeline, item, scheduledItem } = createRuntimeProgram()
+    const startedAtMs = scheduledItem.scheduledStartMs
+    vi.setSystemTime(startedAtMs)
+    store.startItem(item.id, scheduledItem.scheduledEndMs, startedAtMs)
+    const wrapper = mount(MeetingRuntimeView, {
+      props: { week, timeline, itemId: item.id },
+    })
+
+    await wrapper.get('button[aria-label="Stop item"]').trigger('click')
+    expect(store.runtime.completedItemIds).toContain(item.id)
+    await wrapper.get('button[aria-label="Continue current item"]').trigger('click')
+
+    expect(store.runtime.completedItemIds).not.toContain(item.id)
+    expect(store.runtime.actualEndTimes[item.id]).toBeUndefined()
+    expect(store.runtime.activeItemId).toBe(item.id)
+    expect(store.runtime.isRunning).toBe(true)
+    expect(wrapper.find('button[aria-label="Stop item"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -345,8 +384,9 @@ describe('meeting runtime view', () => {
       props: { week, timeline, itemId: finalItem.id },
     })
 
-    await wrapper.get('button[aria-label="Finish item"]').trigger('click')
-    expect(wrapper.findAll('button[aria-label="Proceed to next item"]')).toHaveLength(0)
+    await wrapper.get('button[aria-label="Stop item"]').trigger('click')
+    expect(wrapper.findAll('button[aria-label="Start next item"]')).toHaveLength(0)
+    expect(wrapper.find('button[aria-label="Continue current item"]').exists()).toBe(true)
     expect(wrapper.get('.last-item').text()).toBe('This is the final item in the program.')
     wrapper.unmount()
   })

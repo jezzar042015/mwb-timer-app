@@ -2,15 +2,18 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useMeetingStore } from './stores/meetingStore'
 import { ScheduleImportError } from './domain/scheduleImport'
+import { useMeetingCountdown } from './composables/useMeetingCountdown'
 import MeetingConfigurationView from './components/MeetingConfigurationView.vue'
+import MeetingReportView from './components/MeetingReportView.vue'
 import MeetingRuntimeView from './components/MeetingRuntimeView.vue'
 import WeeklyOverview from './components/WeeklyOverview.vue'
 
 const meetingStore = useMeetingStore()
 const importError = ref('')
-const activePage = ref<'meeting' | 'settings'>('meeting')
+const activePage = ref<'meeting' | 'report' | 'settings'>('meeting')
 const runtimeItemId = ref<string | null>(null)
 const weekPickerDialog = ref<HTMLDialogElement | null>(null)
+const { nowMs } = useMeetingCountdown(() => null)
 const allWeeks = computed(() =>
   meetingStore.importedSchedules.flatMap((schedule) =>
     schedule.weeks.map((week) => ({ schedule, week })),
@@ -20,6 +23,51 @@ const selectedWeek = computed(() => meetingStore.selectedWeek)
 const runtimeItem = computed(() =>
   selectedWeek.value?.items.find((item) => item.id === runtimeItemId.value),
 )
+const meetingTimeChip = computed(() => {
+  const runtime = meetingStore.runtime
+  const activeItemId = runtime.activeItemId
+  if (!runtime.isRunning || activeItemId === null) {
+    return null
+  }
+
+  const scheduledItem = meetingStore.scheduledTimeline?.find(
+    (entry) => entry.item.id === activeItemId,
+  )
+  const targetEndMs = runtime.targetEndTimes[activeItemId]
+  if (!scheduledItem || targetEndMs === undefined) {
+    return null
+  }
+
+  const runningRemainingMs = targetEndMs - nowMs.value
+  const plannedRemainingMs = scheduledItem.scheduledEndMs - nowMs.value
+  const differenceMs = runningRemainingMs < 0
+    ? runningRemainingMs
+    : plannedRemainingMs - runningRemainingMs
+  const differenceSeconds = Math.round(differenceMs / 1000)
+  if (differenceSeconds === 0) {
+    return null
+  }
+
+  const absoluteSeconds = Math.abs(differenceSeconds)
+  const label = absoluteSeconds < 60
+    ? `${absoluteSeconds}s`
+    : `${Math.round(absoluteSeconds / 60)}m`
+  const amount = absoluteSeconds < 60
+    ? `${absoluteSeconds} seconds`
+    : `${Math.round(absoluteSeconds / 60)} minutes`
+  const isOvertime = differenceSeconds < 0
+  const ariaLabel = runningRemainingMs < 0
+    ? `${amount} overtime on the running part`
+    : isOvertime
+      ? `${amount} projected overtime beyond the planned end`
+      : `${amount} saved before the planned end`
+
+  return {
+    label,
+    isOvertime,
+    ariaLabel,
+  }
+})
 let expirationCheckInterval: ReturnType<typeof setInterval> | null = null
 
 const formatWeekDate = (date: string | undefined): string => {
@@ -106,7 +154,22 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="meeting-app">
+  <main
+    class="meeting-app"
+    :class="{ 'has-meeting-time-chip': meetingTimeChip && activePage !== 'settings' }"
+  >
+    <div
+      v-if="meetingTimeChip && activePage !== 'settings'"
+      class="meeting-time-chip"
+      :class="{ 'is-overtime': meetingTimeChip.isOvertime }"
+      role="status"
+      aria-live="off"
+      :aria-label="meetingTimeChip.ariaLabel"
+      :title="meetingTimeChip.ariaLabel"
+    >
+      {{ meetingTimeChip.label }}
+    </div>
+
     <p v-if="meetingStore.persistenceError" class="error" role="alert">
       {{ meetingStore.persistenceError }}
     </p>
@@ -117,14 +180,34 @@ onUnmounted(() => {
         :aria-current="activePage === 'meeting' ? 'page' : undefined"
         @click="activePage = 'meeting'"
       >
-        Meeting
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+          <path d="M7 3v3m10-3v3M4 9h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+          <path d="M8 13h3m-3 4h3m3-4h2m-2 4h2" />
+        </svg>
+        <span>Meeting</span>
+      </button>
+      <button
+        v-if="allWeeks.length"
+        type="button"
+        :aria-current="activePage === 'report' ? 'page' : undefined"
+        @click="activePage = 'report'"
+      >
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+          <path d="M4 20h16M6 18v-5m6 5V5m6 13V9" />
+          <path d="M5 8h2m4-5h2m4 4h2" />
+        </svg>
+        <span>Report</span>
       </button>
       <button
         type="button"
         :aria-current="activePage === 'settings' ? 'page' : undefined"
         @click="activePage = 'settings'"
       >
-        Settings
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+          <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+          <path d="m19.4 13.5 1.1.9-1.5 2.6-1.4-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.5h-3l-.3-1.5a7.8 7.8 0 0 1-1.5-.9l-1.4.5-1.5-2.6 1.1-.9a6.8 6.8 0 0 1 0-1.8l-1.1-.9 1.5-2.6 1.4.5a7.8 7.8 0 0 1 1.5-.9l.3-1.5h3l.2 1.5a7.8 7.8 0 0 1 1.5.9l1.4-.5 1.5 2.6-1.1.9a6.8 6.8 0 0 1 0 1.8Z" />
+        </svg>
+        <span>Settings</span>
       </button>
       <button
         v-if="allWeeks.length"
@@ -134,7 +217,11 @@ onUnmounted(() => {
         aria-controls="week-picker-dialog"
         @click="openWeekPicker"
       >
-        Week
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+          <path d="M7 3v3m10-3v3M4 9h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+          <path d="M8 13h2m4 0h2m-8 4h2m4 0h2" />
+        </svg>
+        <span>Week</span>
       </button>
     </nav>
 
@@ -179,6 +266,13 @@ onUnmounted(() => {
 
       <MeetingConfigurationView />
     </template>
+    <template v-else-if="activePage === 'report'">
+      <MeetingReportView
+        v-if="selectedWeek"
+        :week="selectedWeek"
+        :timeline="meetingStore.scheduledTimeline"
+      />
+    </template>
     <template v-else>
       <section v-if="!allWeeks.length" class="empty-meeting" aria-labelledby="empty-meeting-heading">
         <h2 id="empty-meeting-heading">No schedule imported</h2>
@@ -188,6 +282,7 @@ onUnmounted(() => {
 
       <MeetingRuntimeView
         v-if="selectedWeek && runtimeItem"
+        :key="runtimeItem.id"
         :week="selectedWeek"
         :item-id="runtimeItem.id"
         :timeline="meetingStore.scheduledTimeline"
@@ -207,27 +302,84 @@ onUnmounted(() => {
 
 <style scoped>
 .page-navigation {
+  position: fixed;
+  z-index: 20;
+  bottom: 0;
+  left: 50%;
   display: flex;
-  gap: 0.35rem;
-  margin: 0.75rem 0 1rem;
-  padding: 0.3rem;
+  width: min(100%, 42rem);
+  box-sizing: border-box;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.45rem 0.75rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
   border: 1px solid #dedede;
-  border-radius: 999px;
-  background: #ededed;
+  border-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+  background: rgb(248 248 248 / 97%);
+  box-shadow: 0 -0.4rem 1.25rem rgb(0 0 0 / 10%);
+  transform: translateX(-50%);
+  backdrop-filter: blur(12px);
 }
 
-.page-navigation button,
-.empty-meeting button {
-  flex: 1;
-  min-height: 2.75rem;
-  padding: 0.5rem 1rem;
-  border: 0;
+.meeting-app.has-meeting-time-chip {
+  padding-top: 4rem;
+}
+
+.meeting-time-chip {
+  position: fixed;
+  z-index: 30;
+  top: calc(0.65rem + env(safe-area-inset-top, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+  display: grid;
+  min-width: 2.8rem;
+  min-height: 2rem;
+  box-sizing: border-box;
+  padding: 0.3rem 0.6rem;
+  place-items: center;
+  border: 1px solid rgb(22 101 52 / 25%);
   border-radius: 999px;
+  background: rgb(34 197 94 / 40%);
+  color: #14532d;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.meeting-time-chip.is-overtime {
+  border-color: rgb(153 27 27 / 25%);
+  background: rgb(239 68 68 / 40%);
+  color: #7f1d1d;
+}
+
+.page-navigation button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0.35rem 0.2rem;
+  border: 0;
+  border-radius: 0.75rem;
   background: transparent;
   color: #333;
   font: inherit;
+  font-size: 0.7rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.page-navigation button svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
 }
 
 .page-navigation button[aria-current='page'] {
@@ -235,22 +387,22 @@ onUnmounted(() => {
   color: white;
 }
 
-.page-navigation .week-picker-toggle {
-  flex: 0 0 auto;
-  min-width: 4rem;
-  background: white;
-  box-shadow: inset 0 0 0 1px #dedede;
+.empty-meeting button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: #171717;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .page-navigation button:focus-visible,
 .empty-meeting button:focus-visible {
   outline: 3px solid #171717;
   outline-offset: 2px;
-}
-
-.empty-meeting button {
-  background: #171717;
-  color: white;
 }
 
 .week-picker-dialog {

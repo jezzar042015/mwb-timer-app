@@ -36,6 +36,7 @@ describe('meeting domain', () => {
       isRunning: false,
       activeItemId: null,
       actualStartTimes: {},
+      actualEndTimes: {},
       scheduledEndTimes: {},
       targetEndTimes: {},
       completedItemIds: [],
@@ -879,12 +880,27 @@ describe('meeting domain', () => {
     }
 
     expect(() => store.finishItem(itemId)).toThrow('has not been started')
-    store.startItem(itemId, 1_800_000_100_000, 1_800_000_000_000)
-    store.finishItem(itemId)
+    const startedAtMs = 1_800_000_000_000
+    const finishedAtMs = startedAtMs + 30_000
+    store.startItem(itemId, 1_800_000_100_000, startedAtMs)
+    expect(() => store.finishItem(itemId, Number.NaN)).toThrow('must be finite')
+    expect(store.runtime.completedItemIds).not.toContain(itemId)
+    store.finishItem(itemId, finishedAtMs)
 
     expect(store.runtime.completedItemIds).toContain(itemId)
+    expect(store.runtime.actualEndTimes[itemId]).toBe(finishedAtMs)
     expect(store.runtime.activeItemId).toBeNull()
     expect(store.runtime.isRunning).toBe(false)
+
+    store.resumeItem(itemId)
+    expect(store.runtime.completedItemIds).not.toContain(itemId)
+    expect(store.runtime.actualEndTimes[itemId]).toBeUndefined()
+    expect(store.runtime.activeItemId).toBe(itemId)
+    expect(store.runtime.isRunning).toBe(true)
+    store.finishItem(itemId, finishedAtMs + 60_000)
+
+    setActivePinia(createPinia())
+    expect(useMeetingStore().runtime.actualEndTimes[itemId]).toBe(finishedAtMs + 60_000)
   })
 
   it('undoes an active start without changing the schedule and persists the reset', () => {
@@ -920,6 +936,7 @@ describe('meeting domain', () => {
       isRunning: false,
       activeItemId: null,
       actualStartTimes: {},
+      actualEndTimes: {},
       scheduledEndTimes: {},
       targetEndTimes: {},
       completedItemIds: [],
@@ -933,6 +950,7 @@ describe('meeting domain', () => {
       localStorage.getItem(MEETING_RUNTIME_STORAGE_KEY) ?? 'null',
     )
     expect(storedState.runtime.actualStartTimes).toEqual({})
+    expect(storedState.runtime.actualEndTimes).toEqual({})
     expect(() => store.undoStartItem(item.id)).toThrow('has not been started')
   })
 

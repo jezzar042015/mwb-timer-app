@@ -217,6 +217,7 @@ describe('scheduled meeting timeline', () => {
       isRunning: false,
       activeItemId: null,
       actualStartTimes: {},
+      actualEndTimes: {},
       scheduledEndTimes: {},
       targetEndTimes: {},
       completedItemIds: [],
@@ -232,6 +233,7 @@ describe('scheduled meeting timeline', () => {
       isRunning: true,
       activeItemId: 'item',
       actualStartTimes: { item: 50 },
+      actualEndTimes: {},
       scheduledEndTimes: { item: 100 },
       targetEndTimes: { item: 100 },
     }
@@ -258,6 +260,7 @@ describe('scheduled meeting timeline', () => {
       isRunning: true,
       activeItemId: 'item',
       actualStartTimes: { item: 0 },
+      actualEndTimes: {},
       scheduledEndTimes: { item: 100 },
       targetEndTimes: {},
       completedItemIds: [],

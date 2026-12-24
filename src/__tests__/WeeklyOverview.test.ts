@@ -239,6 +239,7 @@ describe('weekly meeting overview', () => {
       isRunning: false,
       activeItemId: null,
       actualStartTimes: {},
+      actualEndTimes: {},
       scheduledEndTimes: {},
       targetEndTimes: {},
       completedItemIds: [],
