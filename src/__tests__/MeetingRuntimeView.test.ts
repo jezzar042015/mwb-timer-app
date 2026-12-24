@@ -255,10 +255,12 @@ describe('meeting runtime view', () => {
 
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('10:00')
     expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:00 PM')
+    expect(wrapper.get('[data-testid="actual-time-used"]').text()).toBe('0s')
     vi.advanceTimersByTime(1000)
     await nextTick()
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('09:59')
     expect(wrapper.get('[data-testid="current-time"]').text()).toBe('07:08:01 PM')
+    expect(wrapper.get('[data-testid="actual-time-used"]').text()).toBe('1s')
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
     wrapper.unmount()
   })
@@ -328,20 +330,26 @@ describe('meeting runtime view', () => {
       .toBe(actualStartMs)
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
 
+    vi.setSystemTime(actualStartMs + 95_000)
     await wrapper.get('button[aria-label="Stop item"]').trigger('click')
     expect(store.runtime.completedItemIds).toContain(item.id)
     expect(wrapper.get('[role="status"]').text())
       .toBe('Part finished. Start the next part or continue this one.')
     expect(wrapper.get('[data-status]').attributes('data-status')).toBe('completed')
+    expect(wrapper.get('.countdown-label').text()).toBe('Actual time used')
+    expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('1m 35s')
+    expect(wrapper.get('[data-testid="remaining-time"]').classes()).toContain('actual-duration')
+    expect(wrapper.get('[data-testid="remaining-time"]').attributes('aria-label'))
+      .toBe('Actual time used')
     expect(wrapper.find('button[aria-label="Continue current item"]').exists()).toBe(true)
 
     const nextItemId = week.items[week.items.findIndex((entry) => entry.id === item.id) + 1].id
-    vi.setSystemTime(actualStartMs + 60_000)
+    vi.setSystemTime(actualStartMs + 96_000)
     await wrapper.get('button[aria-label="Start next item"]').trigger('click')
     expect(wrapper.emitted('openItem')).toEqual([[nextItemId]])
     expect(store.runtime.activeItemId).toBe(nextItemId)
     expect(store.runtime.isRunning).toBe(true)
-    expect(store.runtime.actualStartTimes[nextItemId]).toBe(actualStartMs + 60_000)
+    expect(store.runtime.actualStartTimes[nextItemId]).toBe(actualStartMs + 96_000)
     expect(store.runtime.targetEndTimes[item.id]).toBe(targetEndMs)
     expect(timeline.map((entry) => ({
       id: entry.item.id,

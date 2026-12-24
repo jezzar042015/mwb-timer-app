@@ -46,6 +46,11 @@
     meetingStore.runtime.targetEndTimes[props.itemId],
   )
   const { nowMs, remainingSeconds } = useMeetingCountdown(() => targetEndMs.value)
+  const actualElapsedSeconds = computed(() =>
+    actualStartMs.value === undefined
+      ? null
+      : Math.max(0, Math.floor((nowMs.value - actualStartMs.value) / 1000)),
+  )
   const itemStatus = computed<MeetingItemStatus | null>(() =>
     scheduledEndMs.value === undefined
       ? null
@@ -65,6 +70,13 @@
   const isCompleted = computed(() =>
     meetingStore.runtime.completedItemIds.includes(props.itemId),
   )
+  const actualDurationSeconds = computed(() => {
+    const actualStartMs = meetingStore.runtime.actualStartTimes[props.itemId]
+    const actualEndMs = meetingStore.runtime.actualEndTimes[props.itemId]
+    return actualStartMs === undefined || actualEndMs === undefined
+      ? null
+      : Math.max(0, (actualEndMs - actualStartMs) / 1000)
+  })
   const isActive = computed(() =>
     meetingStore.runtime.isRunning
     && meetingStore.runtime.activeItemId === props.itemId,
@@ -250,6 +262,18 @@
     const remaining = absoluteSeconds % 60
     return `${seconds < 0 ? '-' : ''}${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`
   }
+
+  // Keep the completed duration compact for the runtime panel.
+  const formatActualDuration = (seconds: number): string => {
+    const wholeMinutes = Math.floor(seconds / 60)
+    const remainingSeconds = Math.round(seconds % 60)
+    if (wholeMinutes === 0) {
+      return `${remainingSeconds}s`
+    }
+    return remainingSeconds === 0
+      ? `${wholeMinutes}m`
+      : `${wholeMinutes}m ${remainingSeconds}s`
+  }
 </script>
 
 <template>
@@ -285,9 +309,18 @@
         }"
         aria-label="Item countdown"
       >
-        <span class="countdown-label">Time remaining</span>
-        <output aria-label="Time remaining" aria-live="off" data-testid="remaining-time">
-          {{ formatCountdown(remainingSeconds) }}
+        <span class="countdown-label">{{ isCompleted ? 'Actual time used' : 'Time remaining' }}</span>
+        <output
+          :class="{ 'actual-duration': isCompleted }"
+          :aria-label="isCompleted ? 'Actual time used' : 'Time remaining'"
+          aria-live="off"
+          data-testid="remaining-time"
+        >
+          {{ isCompleted
+            ? actualDurationSeconds === null
+              ? 'Not recorded'
+              : formatActualDuration(actualDurationSeconds)
+            : formatCountdown(remainingSeconds) }}
         </output>
         <strong v-if="itemStatus === 'overtime'" class="overtime-label" role="alert">
           Overtime
@@ -433,8 +466,14 @@
 
       <div class="timing-details" aria-label="Meeting times">
         <div class="timing-current">
-          <span>Current time</span>
-          <strong data-testid="current-time">{{ formatTime(nowMs, true) }}</strong>
+          <div class="timing-current-value">
+            <span>Current time</span>
+            <strong data-testid="current-time">{{ formatTime(nowMs, true) }}</strong>
+          </div>
+          <div v-if="isActive && actualElapsedSeconds !== null" class="timing-current-value">
+            <span>Actual time used</span>
+            <strong data-testid="actual-time-used">{{ formatActualDuration(actualElapsedSeconds) }}</strong>
+          </div>
         </div>
         <div class="timing-group" role="group" aria-label="Scheduled times">
           <h3>Scheduled</h3>
@@ -693,20 +732,31 @@
 
   .timing-current
   {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
     grid-column: 1 / -1;
   }
 
-  .timing-current span,
+  .timing-current-value
+  {
+    display: grid;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  .timing-current-value span,
   .timing-group dt
   {
     color: #646464;
     font-size: 0.85rem;
   }
 
-  .timing-current strong
+  .timing-current-value strong
   {
     font-size: 1.2rem;
     font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
 
   .timing-group h3
@@ -770,6 +820,12 @@
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
     letter-spacing: -0.04em;
+  }
+
+  .countdown-panel output.actual-duration
+  {
+    font-size: clamp(2.5rem, 12vw, 4rem);
+    letter-spacing: -0.02em;
   }
 
   .countdown-panel.is-overtime
