@@ -1,81 +1,76 @@
 @import "tailwindcss";
 
 :root {
-  font-family: system-ui, sans-serif;
-  color: #172033;
-  background: #f7f8fa;
+  font-family: "Inter", sans-serif;
+  color: #171717;
+  background: #d2d2d2;
+  --app-ink: #171717;
+  --app-muted: #646464;
+  --app-line: #d5d5d5;
+  --app-soft: #f1f1f1;
+  --app-canvas: #f8f8f8;
 }
 
 body {
   margin: 0;
+  min-height: calc(100vh - 3rem);
+  background: #d2d2d2;
 }
 
 .meeting-app {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
+  max-width: 42rem;
+  min-height: 100vh;
+  box-sizing: border-box;
+  margin: 1.5rem auto;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--app-canvas);
+  box-shadow: 0 0.75rem 2.5rem rgb(0 0 0 / 12%);
 }
 
-.meeting-app section {
-  margin: 1.5rem 0;
-  padding: 1rem;
-  border: 1px solid #dce1e8;
-  border-radius: 0.5rem;
+.meeting-app > section {
+  margin: 1rem 0;
+  padding: 1.1rem;
+  border: 1px solid var(--app-line);
+  border-radius: 1rem;
   background: white;
 }
 
 .meeting-app label,
 .meeting-app select {
   display: block;
-  margin-top: 0.5rem;
+  margin-top: 0.65rem;
 }
 
 .meeting-app select {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-}
-
-.meeting-app ol {
-  padding: 0;
-  list-style: none;
-}
-
-.meeting-app li {
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid #edf0f4;
-}
-
-.meeting-app li:last-child {
-  border-bottom: 0;
-}
-
-.meeting-app li span {
-  color: #5d6675;
-  font-size: 0.9rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--app-line);
+  border-radius: 0.7rem;
+  background: white;
+  color: var(--app-ink);
+  font: inherit;
 }
 
 .error {
-  color: #b42318;
+  color: #333;
+  font-weight: 600;
 }
 
 @media (max-width: 40rem) {
   .meeting-app {
     max-width: none;
+    min-height: 100dvh;
     margin: 0;
-    padding: 1rem 0;
-  }
-
-  .meeting-app > h1,
-  .meeting-app > .error,
-  .meeting-app > .page-navigation {
-    margin-right: 1rem;
-    margin-left: 1rem;
-  }
-
-  .meeting-app section {
+    padding: 1rem;
     border-radius: 0;
+    box-shadow: none;
+  }
+
+  .meeting-app > section {
+    padding: 1rem;
   }
 }

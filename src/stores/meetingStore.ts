@@ -21,6 +21,7 @@ import { parseMonthlySchedule, parseMonthlyScheduleJson } from '../domain/schedu
 export const MEETING_CONFIGURATION_STORAGE_KEY = 'mwb-timer.meeting-configuration'
 export const MEETING_PROGRAMS_STORAGE_KEY = 'mwb-timer.imported-programs'
 export const MEETING_RUNTIME_STORAGE_KEY = 'mwb-timer.runtime-state'
+const WEEK_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
 interface StoredRead {
   value: unknown
@@ -237,6 +238,21 @@ function initialMeetingStoreState() {
     errors.push(`Saved programs could not be restored: ${errorMessage(error)}`)
   }
 
+  const prunedSchedules = pruneExpiredMeetingWeeks(
+    importedSchedules,
+    configuration.timezone,
+  )
+  importedSchedules = prunedSchedules.schedules
+  if (prunedSchedules.expiredWeekIds.size > 0) {
+    const programsError = writeStoredJson(
+      MEETING_PROGRAMS_STORAGE_KEY,
+      importedSchedules.map((schedule) => schedule.metadata),
+    )
+    if (programsError) {
+      errors.push(programsError)
+    }
+  }
+
   const runtimeRead = readStoredJson(MEETING_RUNTIME_STORAGE_KEY)
   if (runtimeRead.error) {
     errors.push(runtimeRead.error)
@@ -244,7 +260,22 @@ function initialMeetingStoreState() {
 
   let selectedWeekId: string | null = importedSchedules[0]?.weeks[0]?.id ?? null
   let runtime = createInitialMeetingRuntimeState()
-  if (errors.length === 0) {
+  const storedSelectedWeekId = isRecord(runtimeRead.value)
+    && typeof runtimeRead.value.selectedWeekId === 'string'
+    ? runtimeRead.value.selectedWeekId
+    : null
+  const selectedWeekWasExpired = storedSelectedWeekId !== null
+    && prunedSchedules.expiredWeekIds.has(storedSelectedWeekId)
+
+  if (selectedWeekWasExpired) {
+    const runtimeError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+      selectedWeekId,
+      runtime,
+    })
+    if (runtimeError) {
+      errors.push(runtimeError)
+    }
+  } else if (errors.length === 0) {
     try {
       const restored = restoreRuntimeSnapshot(
         runtimeRead.value,
@@ -293,6 +324,83 @@ function dateInTimezone(timestamp: number, timezone: string): string {
 
 function currentDateInTimezone(timezone: string): string {
   return dateInTimezone(Date.now(), timezone)
+}
+
+function scheduleMetadataWithRetainedWeeks(
+  metadata: Record<string, unknown>,
+  retainedWeekIndexes: Set<number>,
+): Record<string, unknown> {
+  const retainWeeks = (weeks: unknown[]): unknown[] =>
+    weeks.filter((_week, index) => retainedWeekIndexes.has(index))
+
+  if (Array.isArray(metadata.weeks)) {
+    return { ...metadata, weeks: retainWeeks(metadata.weeks) }
+  }
+  if (Array.isArray(metadata.schedule)) {
+    return { ...metadata, schedule: retainWeeks(metadata.schedule) }
+  }
+  if (isRecord(metadata.month) && Array.isArray(metadata.month.weeks)) {
+    return {
+      ...metadata,
+      month: {
+        ...metadata.month,
+        weeks: retainWeeks(metadata.month.weeks),
+      },
+    }
+  }
+  return metadata
+}
+
+function pruneExpiredMeetingWeeks(
+  schedules: MonthlyMeetingSchedule[],
+  timezone: string,
+): { schedules: MonthlyMeetingSchedule[]; expiredWeekIds: Set<string> } {
+  const todayMs = Date.parse(`${currentDateInTimezone(timezone)}T00:00:00.000Z`)
+  const cutoffMs = todayMs - WEEK_RETENTION_MS
+  const expiredWeekIds = new Set<string>()
+  const retainedSchedules: MonthlyMeetingSchedule[] = []
+
+  for (const schedule of schedules) {
+    const retainedWeeks: WeeklyMeetingProgram[] = []
+    const retainedWeekIndexes = new Set<number>()
+
+    schedule.weeks.forEach((week, index) => {
+      const dateMatch = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(week.date ?? week.id)
+      const meetingDate = dateMatch?.[1]
+      const meetingDateMs = meetingDate
+        ? Date.parse(`${meetingDate}T00:00:00.000Z`)
+        : Number.NaN
+      const hasValidDate = Number.isFinite(meetingDateMs)
+        && new Date(meetingDateMs).toISOString().slice(0, 10) === meetingDate
+
+      if (hasValidDate && meetingDateMs <= cutoffMs) {
+        expiredWeekIds.add(week.id)
+      } else {
+        retainedWeeks.push(week)
+        retainedWeekIndexes.add(index)
+      }
+    })
+
+    if (retainedWeeks.length === 0) {
+      continue
+    }
+
+    if (retainedWeeks.length === schedule.weeks.length) {
+      retainedSchedules.push(schedule)
+      continue
+    }
+
+    retainedSchedules.push({
+      ...schedule,
+      weeks: retainedWeeks,
+      metadata: scheduleMetadataWithRetainedWeeks(
+        schedule.metadata,
+        retainedWeekIndexes,
+      ),
+    })
+  }
+
+  return { schedules: retainedSchedules, expiredWeekIds }
 }
 
 function meetingDateForWeek(
@@ -429,6 +537,35 @@ export const useMeetingStore = defineStore('meeting', {
     },
   },
   actions: {
+    pruneExpiredWeeks(): number {
+      const result = pruneExpiredMeetingWeeks(
+        this.importedSchedules,
+        this.configuration.timezone,
+      )
+      if (result.expiredWeekIds.size === 0) {
+        return 0
+      }
+
+      this.importedSchedules = result.schedules
+      let runtimeError: string | null = null
+      if (this.selectedWeekId && result.expiredWeekIds.has(this.selectedWeekId)) {
+        this.selectedWeekId = this.importedSchedules[0]?.weeks[0]?.id ?? null
+        this.runtime = createInitialMeetingRuntimeState()
+        runtimeError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
+          selectedWeekId: this.selectedWeekId,
+          runtime: this.runtime,
+        })
+      }
+
+      const programsError = writeStoredJson(
+        MEETING_PROGRAMS_STORAGE_KEY,
+        this.importedSchedules.map((schedule) => schedule.metadata),
+      )
+      this.persistenceError = [programsError, runtimeError]
+        .filter((message): message is string => message !== null)
+        .join(' ') || null
+      return result.expiredWeekIds.size
+    },
     resetRuntime() {
       this.runtime = createInitialMeetingRuntimeState()
       this.persistenceError = writeStoredJson(MEETING_RUNTIME_STORAGE_KEY, {
@@ -555,15 +692,26 @@ export const useMeetingStore = defineStore('meeting', {
     },
     importScheduleJson(jsonText: string) {
       const schedule = parseMonthlyScheduleJson(jsonText, this.configuration)
-      const existingIndex = this.importedSchedules.findIndex(
+      const schedules = [...this.importedSchedules]
+      const existingIndex = schedules.findIndex(
         (item) => item.id === schedule.id,
       )
       if (existingIndex >= 0) {
-        this.importedSchedules[existingIndex] = schedule
+        schedules[existingIndex] = schedule
       } else {
-        this.importedSchedules.push(schedule)
+        schedules.push(schedule)
       }
-      this.selectedWeekId = schedule.weeks[0].id
+      const prunedSchedules = pruneExpiredMeetingWeeks(
+        schedules,
+        this.configuration.timezone,
+      )
+      this.importedSchedules = prunedSchedules.schedules
+      const importedSchedule = this.importedSchedules.find(
+        (item) => item.id === schedule.id,
+      )
+      this.selectedWeekId = importedSchedule?.weeks[0]?.id
+        ?? this.importedSchedules[0]?.weeks[0]?.id
+        ?? null
       const programsError = writeStoredJson(
         MEETING_PROGRAMS_STORAGE_KEY,
         this.importedSchedules.map((item) => item.metadata),
@@ -573,7 +721,7 @@ export const useMeetingStore = defineStore('meeting', {
       this.persistenceError = [programsError, runtimeError]
         .filter((message): message is string => message !== null)
         .join(' ') || null
-      return schedule
+      return importedSchedule ?? { ...schedule, weeks: [] }
     },
     selectWeek(weekId: string) {
       const exists = this.importedSchedules.some((schedule) =>

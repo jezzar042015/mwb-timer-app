@@ -58,6 +58,70 @@ describe('meeting runtime view', () => {
     expect(wrapper.get('[data-testid="target-end"]').text()).toBe('Not started')
     expect(wrapper.get('[data-testid="remaining-time"]').text()).toBe('--:--')
     expect(wrapper.get('[data-status]').text()).toBe('upcoming')
+    const markup = wrapper.get('.runtime-view').html()
+    expect(wrapper.get('.runtime-title').classes()).toContain('runtime-title')
+    expect(markup.indexOf('countdown-panel')).toBeLessThan(markup.indexOf('runtime-actions'))
+    expect(markup.indexOf('runtime-actions')).toBeLessThan(markup.indexOf('timing-details'))
+    expect(markup.indexOf('timing-details')).toBeLessThan(markup.indexOf('part-navigation'))
+    wrapper.unmount()
+  })
+
+  it('navigates between adjacent items with horizontal swipes only', async () => {
+    const { week, timeline, item } = createRuntimeProgram()
+    const itemIndex = week.items.findIndex((entry) => entry.id === item.id)
+    const nextItem = week.items[itemIndex + 1]
+    const wrapper = mount(MeetingRuntimeView, {
+      props: { week, timeline, itemId: item.id },
+    })
+
+    // Dispatch synthetic touch events with the coordinates needed by the gesture handler.
+    const dispatchTouch = (type: 'touchstart' | 'touchend', x: number, y: number): void => {
+      const event = new Event(type, { bubbles: true })
+      Object.defineProperty(event, type === 'touchstart' ? 'touches' : 'changedTouches', {
+        value: [{ clientX: x, clientY: y }],
+      })
+      wrapper.element.dispatchEvent(event)
+    }
+
+    dispatchTouch('touchstart', 100, 100)
+    dispatchTouch('touchend', 30, 105)
+    expect(wrapper.emitted('openItem')).toEqual([[nextItem.id]])
+
+    await wrapper.setProps({ itemId: nextItem.id })
+    dispatchTouch('touchstart', 30, 100)
+    dispatchTouch('touchend', 100, 105)
+    expect(wrapper.emitted('openItem')).toEqual([[nextItem.id], [item.id]])
+
+    await wrapper.setProps({ itemId: item.id })
+    dispatchTouch('touchstart', 100, 100)
+    dispatchTouch('touchend', 90, 170)
+    expect(wrapper.emitted('openItem')).toEqual([[nextItem.id], [item.id]])
+    wrapper.unmount()
+  })
+
+  it('provides visible part navigation with disabled program boundaries', async () => {
+    const { week, timeline } = createRuntimeProgram()
+    const firstItem = week.items[0]
+    const secondItem = week.items[1]
+    const finalItem = week.items[week.items.length - 1]
+    const wrapper = mount(MeetingRuntimeView, {
+      props: { week, timeline, itemId: firstItem.id },
+    })
+
+    expect(wrapper.get('nav[aria-label="Meeting part navigation"]').text())
+      .toContain(`Part 1 of ${week.items.length}`)
+    expect(wrapper.get('button[aria-label="Previous part (first part)"]').attributes('disabled'))
+      .toBeDefined()
+    await wrapper.get('button[aria-label="Next part: ' + secondItem.title + '"]').trigger('click')
+    expect(wrapper.emitted('openItem')).toEqual([[secondItem.id]])
+
+    await wrapper.setProps({ itemId: secondItem.id })
+    await wrapper.get('button[aria-label="Previous part: ' + firstItem.title + '"]').trigger('click')
+    expect(wrapper.emitted('openItem')).toEqual([[secondItem.id], [firstItem.id]])
+
+    await wrapper.setProps({ itemId: finalItem.id })
+    expect(wrapper.get('button[aria-label="Next part (last part)"]').attributes('disabled'))
+      .toBeDefined()
     wrapper.unmount()
   })
 
@@ -208,6 +272,7 @@ describe('meeting runtime view', () => {
     await wrapper.get('button[aria-label="Undo start"]').trigger('click')
 
     expect(store.runtime.isRunning).toBe(false)
+    expect(wrapper.get('[role="status"]').text()).toBe('Timer start undone.')
     expect(store.runtime.activeItemId).toBeNull()
     expect(store.runtime.actualStartTimes[item.id]).toBeUndefined()
     expect(store.runtime.scheduledEndTimes[item.id]).toBeUndefined()
@@ -239,6 +304,7 @@ describe('meeting runtime view', () => {
     })
 
     await wrapper.get('button[aria-label="Start item"]').trigger('click')
+    expect(wrapper.get('[role="status"]').text()).toBe('Timer started.')
     const targetEndMs = store.runtime.targetEndTimes[item.id]
     expect(store.runtime.actualStartTimes[item.id]).toBe(actualStartMs)
     expect(targetEndMs).toBe(scheduledItem.scheduledEndMs)
@@ -251,6 +317,7 @@ describe('meeting runtime view', () => {
 
     await wrapper.get('button[aria-label="Finish item"]').trigger('click')
     expect(store.runtime.completedItemIds).toContain(item.id)
+    expect(wrapper.get('[role="status"]').text()).toBe('Part marked complete.')
     expect(wrapper.get('[data-status]').attributes('data-status')).toBe('completed')
     expect(wrapper.findAll('button[aria-label="Proceed to next item"]')).toHaveLength(1)
 

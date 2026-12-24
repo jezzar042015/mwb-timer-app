@@ -82,7 +82,7 @@ watch(configurationDraft, (configuration) => {
 
 .configuration-intro {
   margin-top: 0.4rem !important;
-  color: #5d6675;
+  color: #646464;
 }
 
 .configuration-fields {
@@ -102,21 +102,21 @@ watch(configurationDraft, (configuration) => {
   min-height: 2.75rem;
   box-sizing: border-box;
   padding: 0.5rem 0.65rem;
-  border: 1px solid #aeb8c5;
-  border-radius: 0.35rem;
+  border: 1px solid #c9c9c9;
+  border-radius: 0.65rem;
   background: white;
-  color: #172033;
+  color: #171717;
   font: inherit;
 }
 
 .configuration-fields input:focus-visible {
-  outline: 3px solid #2563eb;
+  outline: 3px solid #171717;
   outline-offset: 2px;
 }
 
 .configuration-error {
   margin-top: 0.75rem !important;
-  color: #b42318;
+  color: #333;
 }
 
 @media (min-width: 40rem) {

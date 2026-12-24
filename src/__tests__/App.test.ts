@@ -87,9 +87,22 @@ describe('app item navigation', () => {
       .trigger('click')
     expect(wrapper.find('.runtime-view').exists()).toBe(true)
 
-    await wrapper.get('select').setValue('2027-01-11')
+    const dialog = wrapper.get('#week-picker-dialog').element as HTMLDialogElement
+    Object.defineProperties(dialog, {
+      showModal: { value: () => dialog.setAttribute('open', '') },
+      close: { value: () => dialog.removeAttribute('open') },
+    })
+    await wrapper.get('.week-picker-toggle').trigger('click')
+    expect(wrapper.get('#week-picker-dialog').attributes('open')).toBeDefined()
+    const weekOptions = wrapper.findAll('.week-picker-option')
+    expect(weekOptions.map((option) => option.text()))
+      .toEqual(['Jan 4, 2027', 'Jan 11, 2027'])
+    expect(wrapper.find('select').exists()).toBe(false)
+    expect(weekOptions[0].attributes('aria-pressed')).toBe('true')
+    await wrapper.get('button[aria-label="Select week of Jan 11, 2027"]').trigger('click')
 
     expect(wrapper.find('.runtime-view').exists()).toBe(false)
+    expect(wrapper.get('#week-picker-dialog').attributes('open')).toBeUndefined()
     expect(wrapper.get('.weekly-overview h2').text()).toBe('Long Week')
     expect(store.runtime.actualStartTimes).toEqual({})
     expect(store.runtime.targetEndTimes).toEqual({})

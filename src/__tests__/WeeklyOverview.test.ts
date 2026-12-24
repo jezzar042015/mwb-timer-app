@@ -72,6 +72,15 @@ describe('weekly meeting overview', () => {
         'Apply Yourself to the Field Ministry',
         'Living as Christians',
       ])
+    expect(wrapper.findAll('.overview-section-heading').map((heading) =>
+      heading.classes().find((className) => className.startsWith('section-'))))
+      .toEqual(['section-treasures', 'section-ministry', 'section-living'])
+    expect(wrapper.findAll('.overview-section-icon svg')).toHaveLength(3)
+    expect(wrapper.findAll('.overview-section-icon').every((icon) =>
+      icon.attributes('aria-hidden') === 'true')).toBe(true)
+    expect(wrapper.get('.overview-list').element.nextElementSibling)
+      .toBe(wrapper.get('.overview-footer').element)
+    expect(wrapper.get('.overview-footer .reset-week-button').text()).toBe('Reset week tracking')
     expect(wrapper.findAll('.overview-item strong').map((title) => title.text()))
       .toEqual([
         "Chairman's Welcome and Opening Song Introduction",
@@ -101,6 +110,10 @@ describe('weekly meeting overview', () => {
       .toContain('07:00:30 PM – 07:04:24 PM')
     expect(wrapper.findAll('.overview-item')[2].classes()).toContain('is-running')
     expect(wrapper.findAll('.overview-item')[2].attributes('data-running')).toBe('true')
+    expect(wrapper.findAll('.overview-item')[2].get('.item-select').attributes('aria-current'))
+      .toBe('step')
+    expect(wrapper.get('.item-status[data-status="completed"]').text()).toBe('completed')
+    expect(wrapper.get('.item-status[data-status="overtime"]').text()).toBe('overtime')
 
     const statuses = wrapper.findAll('[data-status]').map((element) =>
       element.attributes('data-status'),
@@ -208,11 +221,15 @@ describe('weekly meeting overview', () => {
     })
 
     await wrapper.get('button[aria-label="Reset tracking for Reset Test Week"]').trigger('click')
-    expect(wrapper.get('.reset-confirmation').text()).toContain('Reset all time tracking')
+    expect(wrapper.get('.reset-confirmation').text()).toContain('Reset tracking for Reset Test Week?')
+    expect(wrapper.get('.reset-confirmation').text())
+      .toContain('stops the active timer, and removes completed statuses')
+    expect(wrapper.get('button[aria-label="Keep tracking and cancel reset"]').text())
+      .toBe('Keep tracking')
     expect(store.runtime.completedItemIds).toContain(firstAssignment.id)
     expect(store.runtime.activeItemId).toBe(secondAssignment.id)
 
-    await wrapper.get('.reset-confirmation button').trigger('click')
+    await wrapper.get('button[aria-label="Keep tracking and cancel reset"]').trigger('click')
     expect(store.runtime.completedItemIds).toContain(firstAssignment.id)
 
     await wrapper.get('button[aria-label="Reset tracking for Reset Test Week"]').trigger('click')
